@@ -1,41 +1,55 @@
-name: Publish Package
+name: Publish package to GitHub Packages
 
 on:
-  push:
-    branches: [ "main" ]
-  workflow_dispatch:
+  pull_request_target:
+    types: [closed]
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
   publish:
+    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up JDK 11
         uses: actions/setup-java@v4
         with:
           java-version: '11'
-          distribution: 'temurin'
+          distribution: temurin
 
-      - name: Install IVY
+      - name: Install Ant/Ivy
         run: |
+          sudo apt-get update
+          sudo apt-get install -y ant
           mkdir -p "$HOME/.ant/lib"
-          mkdir -p "$HOME/.ant/lib/junit"
           wget -O "$HOME/.ant/lib/ivy-2.5.2.jar" https://repo.maven.apache.org/maven2/org/apache/ivy/ivy/2.5.2/ivy-2.5.2.jar
-          wget -O "$HOME/.ant/lib/ant-junitlauncher-1.10.14.jar" https://repo.maven.apache.org/maven2/org/apache/ant/ant-junitlauncher/1.10.14/ant-junitlauncher-1.10.14.jar
-          wget -O "$HOME/.ant/lib/junit/junit-jupiter-api-5.11.4.jar" https://repo.maven.apache.org/maven2/org/junit/jupiter/junit-jupiter-api/5.11.4/junit-jupiter-api-5.11.4.jar
-          wget -O "$HOME/.ant/lib/junit/junit-jupiter-engine-5.11.4.jar" https://repo.maven.apache.org/maven2/org/junit/jupiter/junit-jupiter-engine/5.11.4/junit-jupiter-engine-5.11.4.jar
-          wget -O "$HOME/.ant/lib/junit/junit-platform-commons-1.11.4.jar" https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-commons/1.11.4/junit-platform-commons-1.11.4.jar
-          wget -O "$HOME/.ant/lib/junit/junit-platform-engine-1.11.4.jar" https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-engine/1.11.4/junit-platform-engine-1.11.4.jar
-          wget -O "$HOME/.ant/lib/junit/junit-platform-launcher-1.11.4.jar" https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-launcher/1.11.4/junit-platform-launcher-1.11.4.jar
-          wget -O "$HOME/.ant/lib/junit/opentest4j-1.3.0.jar" https://repo.maven.apache.org/maven2/org/opentest4j/opentest4j/1.3.0/opentest4j-1.3.0.jar
+
+      - name: Compute version from run number
+        id: version
+        run: |
+          VERSION="1.0.${GITHUB_RUN_NUMBER}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Publishing version: $VERSION"
+
+      - name: Apply version to build files
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          sed -i "s|^version=.*|version=$VERSION|" build.properties
+          sed -i "s|revision=\"[^\"]*\"|revision=\"$VERSION\"|" ivy.xml
+          grep '^version=' build.properties
+          grep 'revision=' ivy.xml | head -n 1
 
       - name: Publish to GitHub Packages
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ant -lib "$HOME/.ant/lib" -noinput -buildfile build.xml publish-github
+        run: ant -lib "$HOME/.ant/lib" publish-github

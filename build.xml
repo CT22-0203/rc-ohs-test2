@@ -17,7 +17,15 @@
     <property   name="test.reports.dir"   location="${build.dir}/test-reports"/>
     <property   name="lib.dir"            location="${build.dir}/lib"/>
     <property   name="reports.dir"        location="${build.dir}/reports"/>
-<target name="clean">
+    <property   name="slop.threshold"     value="10"/>
+
+    <!-- AI Pattern Detection -->
+    <property   name="slop.src.dir"       location=".github/tools/slop"/>
+    <property   name="slop.classes.dir"   location="${build.dir}/slop/classes"/>
+    <property   name="slop.report.dir"    location="${reports.dir}/slop"/>
+    <property   name="slop.scan.dir"      location="src"/>
+
+    <target name="clean">
         <echo>Cleaning temporary directories...</echo>
         <delete includeemptydirs="true">
             <fileset dir="." includes="${temp.directories}"/>
@@ -37,7 +45,8 @@
         <mkdir dir="${test.classes.dir}"/>
         <mkdir dir="${test.reports.dir}"/>
         <mkdir dir="${reports.dir}"/>
-</target>
+        <mkdir dir="${slop.report.dir}"/>
+    </target>
 
     <target name="compile" depends="init">
         <echo>Compiling project...</echo>
@@ -112,6 +121,51 @@
             <arg line="-c src/main/resources/checkstyle.xml -f xml -o ${reports.dir}/checkstyle-result.xml ${src.dir}"/>
         </java>
         <echo>Checkstyle report: ${reports.dir}/checkstyle-result.xml</echo>
+    </target>
+
+    <target name="slop-init"
+            description="Creates the directories used by the AI detector">
+        <mkdir dir="${slop.classes.dir}"/>
+        <mkdir dir="${slop.report.dir}"/>
+    </target>
+
+    <target name="compile-slop-detector"
+            depends="slop-init"
+            description="Compiles the Java AI pattern detector">
+
+        <delete dir="${slop.classes.dir}" quiet="true"/>
+        <mkdir dir="${slop.classes.dir}"/>
+
+        <javac srcdir="${slop.src.dir}"
+               destdir="${slop.classes.dir}"
+               release="11"
+               encoding="UTF-8"
+               includeantruntime="false"
+               failonerror="true"/>
+
+    </target>
+
+    <target name="ai-check"
+            depends="compile-slop-detector"
+            description="Runs Java AI Pattern Detection">
+
+        <echo>Running Java AI Pattern Detector...</echo>
+
+        <java classname="AiPatternDetector"
+              fork="true"
+              failonerror="true">
+
+            <classpath>
+                <pathelement location="${slop.classes.dir}"/>
+            </classpath>
+
+            <arg value="--threshold"/>
+            <arg value="${slop.threshold}"/>
+            <arg value="${slop.scan.dir}"/>
+            <arg value="${slop.report.dir}/ai-pattern-report.txt"/>
+
+        </java>
+
     </target>
 
     <path id="junit.libs">
