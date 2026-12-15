@@ -1,6 +1,7 @@
 package com.rocs.rc.ohs.data.dao.login;
 
 import com.rocs.rc.ohs.app.model.login.Login;
+import com.rocs.rc.ohs.app.model.personnel.Personnel;
 
 /**
  * Defines the data access operations for login accounts
@@ -29,5 +30,13 @@ public interface LoginDao {
 
     boolean updatePassword(String email, String username,
                            String newPassword);
-}
 
+    /**
+     * Finds the personnel of the login account with the given username.
+     *
+     * @param username The username of the account that logged in.
+     * @return The {@link Personnel} of the account, or null if the
+     *         account is not a personnel.
+     */
+    Personnel findStaffByUsername(String username);
+}

@@ -1,0 +1,19 @@
+<ivysettings>
+    <!--
+        Settings for publishing to GitHub Packages (Maven registry).
+        Credentials are read from Ant properties (set via env vars / -D).
+        Do NOT hardcode tokens.
+    -->
+    <settings defaultResolver="github"/>
+
+    <credentials host="maven.pkg.github.com"
+                 realm="GitHub Package Registry"
+                 username="${github.user}"
+                 passwd="${github.token}"/>
+
+    <resolvers>
+        <ibiblio name="github"
+                 m2compatible="true"
+                 root="https://maven.pkg.github.com/CT22-0203/rc-ohs-test2"/>
+    </resolvers>
+</ivysettings>
