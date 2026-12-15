@@ -269,16 +269,14 @@
         </condition>
         <fail unless="github.user" message="Missing github.user. Set GITHUB_ACTOR or pass -Dgithub.user=YOUR_GITHUB_USERNAME"/>
         <fail unless="github.token" message="Missing github.token. Set GITHUB_TOKEN or pass -Dgithub.token=YOUR_GITHUB_TOKEN"/>
-        <ivy:settings id="ivy.github.settings" file="ivysettings-github.xml"/>
+        <ivy:settings file="ivysettings-github.xml"/>
         <ivy:makepom ivyfile="ivy.xml"
                      pomfile="${dist.dir}/${artifact.name}-${version}.pom"
-                     conf="compile,runtime"
-                     settingsRef="ivy.github.settings">
+                     conf="compile,runtime">
             <mapping conf="compile" scope="compile"/>
             <mapping conf="runtime" scope="runtime"/>
         </ivy:makepom>
         <ivy:publish resolver="github"
-                     settingsRef="ivy.github.settings"
                      pubrevision="${version}"
                      overwrite="true"
                      publishivy="false"
