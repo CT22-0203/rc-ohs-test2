@@ -1,33 +1,39 @@
 package com.rocs.rc.ohs.data.dao.consultation;
 
 import com.rocs.rc.ohs.app.model.consultation.Consultation;
+import com.rocs.rc.ohs.app.model.medicine.MedicineStock;
+import com.rocs.rc.ohs.app.model.prescription.Prescription;
 
 import java.util.List;
 
 /**
- * Defines the data access operations for consultations.
+ * Defines the data access operations for consultations and their
+ * prescriptions.
  */
 public interface ConsultationDao {
 
     /**
-     * Saves a new consultation so the clinic staff can find it later in
-     * the patient's medical records.
+     * Saves a new consultation.
      *
      * @param consultation The consultation to save. Its ID must be set.
      * @return The saved {@link Consultation}.
-     * @throws IllegalArgumentException If a required value is null.
      */
-    Consultation add(Consultation consultation)
-            throws IllegalArgumentException;
+    Consultation add(Consultation consultation);
 
     /**
-     * Retrieves the consultations of a patient, latest first, so they
-     * can be shown in the patient's medical records.
+     * Saves a new prescription of a consultation.
      *
-     * @param patientId The UUID of the patient.
-     * @return A list of consultations of the patient.
-     * @throws IllegalArgumentException If the patient ID is null.
+     * @param prescription The prescription to save. Its ID must be set.
+     * @return The saved {@link Prescription}.
      */
-    List<Consultation> findByPatientId(String patientId)
-            throws IllegalArgumentException;
+    Prescription addPrescription(Prescription prescription);
+
+    /**
+     * Finds the stocks of the medicine with the given name, the one that
+     * expires first coming first, so it can be prescribed by name.
+     *
+     * @param medicineName The name of the medicine.
+     * @return A list of the stocks of the medicine.
+     */
+    List<MedicineStock> findStocksByMedicineName(String medicineName);
 }

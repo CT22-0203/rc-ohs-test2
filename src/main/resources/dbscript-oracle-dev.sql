@@ -1,8 +1,8 @@
 -- use oraclepdb container
--- alter session set container = oraclepdb;
+-- alter session set container = orclpdb;
 
 -- drop user
-drop user rcis;
+drop user rcis cascade;
 
 -- create user
 create user rcis identified by Changeme0;
@@ -143,6 +143,15 @@ create table prescription (
     ,dose                 varchar2(100) not null
     ,frequency            varchar2(100) not null
     ,instructions         varchar2(4000)
+);
+
+create table referral (
+    id  varchar2(36) not null
+    ,patient_id            varchar2(36) null
+    ,consultation_id      varchar2(36) null
+    ,personnel_id         varchar2(36) not null
+    ,referred_to          varchar2(255) null
+    ,reason_for           varchar2(4000) not null
 );
 -- create table constraints
 alter table role
@@ -359,6 +368,25 @@ alter table prescription
     add constraint PRESCRIPTION_QTY_CK
         check (quantity_to_dispense > 0);
 
+alter table referral
+    add constraint REFERRAL_PK
+        primary key (id);
+
+alter table referral
+    add constraint REFERRAL_PERSON_FK
+        foreign key (patient_id)
+            references person (id);
+
+alter table referral
+    add constraint REFERRAL_CONSULTATION_FK
+        foreign key (consultation_id)
+            references consultation (id);
+
+alter table referral
+    add constraint REFERRAL_PERSONNEL_FK
+        foreign key (personnel_id)
+            references personnel (id);
+
 -- create test data
 insert into role (id, role, description)
 values ('32f71c96-4482-4983-8c92-5f002d4349e9', 'Clinic Staff', 'The account for a clinic staff');
@@ -416,6 +444,8 @@ insert into personnel (id, person_id, employee_id)
 values ('033a2786-23b9-46ae-96fc-5bf81115669b', 'ba6c33c3-0833-4e25-b93e-b000e0027416', 'EMP-004');
 insert into personnel (id, person_id, employee_id)
 values ('7c2f912e-7bb2-4aea-b0f1-3c5b844c4015', '5a4b605d-21d2-42c2-a93e-86899fcc0c3f', 'EMP-005');
+insert into personnel (id, person_id, employee_id)
+values ('b74de6ca-b83f-4c55-b896-9f517bbeac2f', 'b74de6ca-b83f-4c55-b896-9f517bbeac2f', 'EMP-006');
 insert into personnel (id, person_id, employee_id)
 values ('583ce499-4a13-40b2-86cc-1134e07fa7c8', '6e00132d-76c0-4c86-82c2-53ba0211aaf0', null);
 
@@ -481,6 +511,12 @@ values ('be1215cb-d1f2-415b-ba58-c8510d6579b7', 'a451a504-a3d4-4721-bf8d-a18b8c1
 insert into prescription (id, consultation_id, medicine_stock_id, personnel_id, quantity_to_dispense, dose, frequency, instructions)
 values ('71525039-9ceb-4b7b-b295-ce151a53678d', 'a451a504-a3d4-4721-bf8d-a18b8c199356', '70aaf305-a7f5-41f1-bd0a-6ad73c042be9', '64ffaffe-79b5-4690-bbd4-587507b6859c', 2, '500mg', '3 times a day', 'Finish all capsules');
 
+
+insert into referral (id, patient_id, consultation_id, personnel_id, referred_to, reason_for)
+values ('e72e373a-dfce-4718-b2b7-de3c38c4f17b', 'f04cac48-889d-4a62-9a2b-a274406ece20' ,'a451a504-a3d4-4721-bf8d-a18b8c199356', '64ffaffe-79b5-4690-bbd4-587507b6859c', 'Ospital ng Tagaytay', 'Persistent cough and fever');
+insert into referral (id, patient_id, consultation_id, personnel_id, referred_to, reason_for)
+values ('b5ec3096-3fce-4735-89d9-c96e6ea7317c', null, null, '64ffaffe-79b5-4690-bbd4-587507b6859c', null, 'For further Medical Evaluation');
+
 -- create join, view, index, procedure, function
 create function fn_remaining_stock (p_medicine_stock_id in varchar2)
 return number
@@ -495,6 +531,17 @@ begin
      group by ms.id, ms.quantity_received;
 
     return v_remaining;
+end;
+/
+
+create function fn_can_dispense (p_medicine_stock_id in varchar2, p_quantity in number)
+return number
+is
+begin
+    if fn_remaining_stock(p_medicine_stock_id) - p_quantity >= 0 then
+        return 1;
+    end if;
+    return 0;
 end;
 /
 

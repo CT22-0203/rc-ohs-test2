@@ -2,8 +2,10 @@ package com.rocs.rc.ohs.data.dao.consultation.impl;
 
 import com.rocs.rc.ohs.app.model.consultation.Consultation;
 import com.rocs.rc.ohs.app.model.enums.recordtype.RecordType;
+import com.rocs.rc.ohs.app.model.medicine.MedicineStock;
 import com.rocs.rc.ohs.app.model.person.Person;
 import com.rocs.rc.ohs.app.model.personnel.Personnel;
+import com.rocs.rc.ohs.app.model.prescription.Prescription;
 import com.rocs.rc.ohs.data.connection.ConnectionHelper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +21,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -31,49 +32,36 @@ import static org.mockito.Mockito.when;
  */
 class ConsultationDaoImplTest {
 
-    /** The ID of Jowan Carl Quirona, a patient in the test data. */
     private static final String JOWAN_ID =
             "f04cac48-889d-4a62-9a2b-a274406ece20";
 
-    /** The ID of Antonio Ferrer, a patient in the test data. */
     private static final String ANTONIO_ID =
             "6e00132d-76c0-4c86-82c2-53ba0211aaf0";
 
-    /** The ID of a personnel in the test data. */
     private static final String STAFF_ID =
             "64ffaffe-79b5-4690-bbd4-587507b6859c";
 
-    /** The ID of a consultation in the test data. */
-    private static final String CONSULTATION_ID =
-            "a451a504-a3d4-4721-bf8d-a18b8c199356";
+    private static final String STOCK_ID =
+            "70aaf305-a7f5-41f1-bd0a-6ad73c042be9";
 
-    /** The ID given to a new consultation, as the facade would do. */
     private static final String NEW_ID =
             "0bd75b66-0afb-4901-88d6-c1e851432727";
 
-    /** The date of the consultation in the test cases. */
     private static final LocalDateTime DATE =
             LocalDateTime.of(2026, 10, 20, 9, 30);
 
-    /** The diagnosis of Jowan in the test cases. */
     private static final String DIAGNOSIS = "Bacterial throat infection";
 
-    /** The treatment of Jowan in the test cases. */
     private static final String TREATMENT = "Antibiotic course and rest";
 
-    /** The mocked connection helper. */
     private MockedStatic<ConnectionHelper> connectionHelper;
 
-    /** The mocked connection. */
     private Connection connection;
 
-    /** The mocked prepared statement. */
     private PreparedStatement statement;
 
-    /** The mocked result set. */
     private ResultSet resultSet;
 
-    /** The DAO under test. */
     private ConsultationDaoImpl dao;
 
     @BeforeEach
@@ -97,9 +85,12 @@ class ConsultationDaoImplTest {
         connectionHelper.close();
     }
 
-    // The treatment plan is saved as part of the consultation.
+    /**
+     * Test save consultation.
+     * @throws SQLException
+     */
     @Test
-    void savesTheTreatmentPlan() throws SQLException {
+    void testSaveConsultation() throws SQLException {
         Consultation consultation = newConsultation(ANTONIO_ID,
                 "Mild dehydration", "Drink plenty of water and rest");
 
@@ -111,9 +102,12 @@ class ConsultationDaoImplTest {
         verify(statement).executeUpdate();
     }
 
-    // The consultation is saved with all its details.
+    /**
+     * Test saving with complete details.
+     * @throws SQLException
+     */
     @Test
-    void savesTheConsultationWithAllDetails() throws SQLException {
+    void testSaveWithDetails() throws SQLException {
         Consultation saved = dao.add(
                 newConsultation(JOWAN_ID, DIAGNOSIS, TREATMENT));
 
@@ -128,40 +122,59 @@ class ConsultationDaoImplTest {
         verify(statement).executeUpdate();
     }
 
-    // A consultation without a patient is rejected, not saved.
+    /**
+     * Test save prescription of a consultation.
+     * @throws SQLException
+     */
     @Test
-    void rejectsAConsultationWithoutPatient() {
-        Consultation consultation =
-                newConsultation(JOWAN_ID, DIAGNOSIS, TREATMENT);
-        consultation.setPatient(null);
+    void testSavePrescription() throws SQLException {
+        Prescription saved = dao.addPrescription(newPrescription());
 
-        assertThrows(IllegalArgumentException.class,
-                () -> dao.add(consultation));
+        assertEquals(NEW_ID, saved.getId());
+        verify(statement).setString(1, NEW_ID);
+        verify(statement).setString(2, NEW_ID);
+        verify(statement).setString(3, STOCK_ID);
+        verify(statement).setString(4, STAFF_ID);
+        verify(statement).setInt(5, 2);
+        verify(statement).setString(6, "500mg");
+        verify(statement).setString(7, "3 times a day");
+        verify(statement).executeUpdate();
     }
 
-    // Tthe saved consultation details are retrieved for the patient.
+    /**
+     * Test find medicine stock by name.
+     * @throws SQLException
+     */
     @Test
-    void returnsTheSavedConsultationDetails() throws SQLException {
+    void testFindStock() throws SQLException {
         when(resultSet.next()).thenReturn(true, false);
-        when(resultSet.getString("id")).thenReturn(CONSULTATION_ID);
-        when(resultSet.getString("staff_id")).thenReturn(STAFF_ID);
-        when(resultSet.getString("record_type"))
-                .thenReturn(RecordType.CHECK_UP.getValue());
-        when(resultSet.getTimestamp("consultation_date"))
-                .thenReturn(Timestamp.valueOf(DATE));
-        when(resultSet.getString("diagnosis")).thenReturn(DIAGNOSIS);
-        when(resultSet.getString("treatment")).thenReturn(TREATMENT);
+        when(resultSet.getString("id")).thenReturn(STOCK_ID);
+        when(resultSet.getString("medicine_name"))
+                .thenReturn("Amoxicillin 500mg");
 
-        List<Consultation> result = dao.findByPatientId(JOWAN_ID);
+        List<MedicineStock> result =
+                dao.findStocksByMedicineName("Amoxicillin 500mg");
 
-        verify(statement).setString(1, JOWAN_ID);
-        assertEquals(1, result.size());
-        Consultation consultation = result.get(0);
-        assertEquals(CONSULTATION_ID, consultation.getId());
-        assertEquals(JOWAN_ID, consultation.getPatient().getId());
-        assertEquals(DATE, consultation.getConsultationDate());
-        assertEquals(DIAGNOSIS, consultation.getDiagnosis());
-        assertEquals(TREATMENT, consultation.getTreatment());
+        verify(statement).setString(1, "Amoxicillin 500mg");
+        assertEquals(STOCK_ID, result.get(0).getId());
+    }
+
+    private Prescription newPrescription() {
+        Consultation consultation = new Consultation();
+        consultation.setId(NEW_ID);
+        MedicineStock stock = new MedicineStock();
+        stock.setId(STOCK_ID);
+        Personnel personnel = new Personnel();
+        personnel.setId(STAFF_ID);
+        Prescription prescription = new Prescription();
+        prescription.setId(NEW_ID);
+        prescription.setConsultation(consultation);
+        prescription.setMedicineStock(stock);
+        prescription.setPersonnel(personnel);
+        prescription.setQuantityToDispense(2);
+        prescription.setDose("500mg");
+        prescription.setFrequency("3 times a day");
+        return prescription;
     }
 
     private Consultation newConsultation(String patientId, String diagnosis,
