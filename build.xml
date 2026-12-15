@@ -285,7 +285,7 @@
                      forcedeliver="true">
             <artifacts pattern="${dist.dir}/[artifact]-[revision].[ext]"/>
         </ivy:publish>
-        <echo>Published ${artifact.group}:${artifact.name}:${version} to GitHub Packages (rocs2026/rc-ohs)</echo>
+        <echo>Published ${artifact.group}:${artifact.name}:${version} to GitHub Packages (CT22-0203/rc-ohs-test2)</echo>
     </target>
 
 </project>
