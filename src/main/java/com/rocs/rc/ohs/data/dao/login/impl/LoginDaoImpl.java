@@ -1,6 +1,7 @@
 package com.rocs.rc.ohs.data.dao.login.impl;
 
 import com.rocs.rc.ohs.app.model.login.Login;
+import com.rocs.rc.ohs.app.model.personnel.Personnel;
 import com.rocs.rc.ohs.data.connection.ConnectionHelper;
 import com.rocs.rc.ohs.data.dao.login.LoginDao;
 
@@ -10,6 +11,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
+import static com.rocs.rc.ohs.data.utils.QueryConstants.FIND_PERSONNEL_BY_USERNAME_STATEMENT;
 import static com.rocs.rc.ohs.data.utils.QueryConstants.SELECT_LOGIN_BY_USERNAME;
 import static com.rocs.rc.ohs.data.utils.QueryConstants.UPDATE_LAST_LOGIN_DATE;
 import static com.rocs.rc.ohs.data.utils.QueryConstants.UPDATE_PASSWORD_BY_EMAIL_AND_USERNAME;
@@ -33,7 +35,7 @@ public class LoginDaoImpl implements LoginDao {
         Login login = null;
         try (Connection conn = ConnectionHelper.getConnection()) {
             PreparedStatement stmt = conn.prepareStatement(
-                            SELECT_LOGIN_BY_USERNAME);
+                    SELECT_LOGIN_BY_USERNAME);
             stmt.setString(1, username);
 
             ResultSet rs = stmt.executeQuery();
@@ -79,5 +81,25 @@ public class LoginDaoImpl implements LoginDao {
             System.out.println("Error updating password: " + e.getMessage());
             return false;
         }
+    }
+
+    @Override
+    public Personnel findStaffByUsername(String username) {
+        try (Connection connection = ConnectionHelper.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     FIND_PERSONNEL_BY_USERNAME_STATEMENT)) {
+            statement.setString(1, username);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (resultSet.next()) {
+                    Personnel personnel = new Personnel();
+                    personnel.setId(resultSet.getString("id"));
+                    return personnel;
+                }
+            }
+        } catch (SQLException ex) {
+            System.out.println(
+                    "Could not find the staff: " + ex.getMessage());
+        }
+        return null;
     }
 }

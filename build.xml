@@ -5,27 +5,25 @@
 
     <property file="build.properties"/>
     <!--    Build properties-->
-    <property name="build.dir" location="build"/>
-    <property name="classes.dir" location="${build.dir}/classes"/>
-    <property name="dist.dir" location="${build.dir}/dist"/>
-    <property name="src.dir" location="src/main/java"/>
-    <property name="resources.dir" location="src/main/resources"/>
-    <property name="doc.dir" location="${build.dir}/doc"/>
-    <property name="ivy.reports.dir" location="${build.dir}/ivy-reports"/>
-    <property name="test.src.dir" location="src/test/java"/>
-    <property name="test.classes.dir" location="${build.dir}/test-classes"/>
-    <property name="test.reports.dir" location="${build.dir}/test-reports"/>
-    <property name="lib.dir" location="${build.dir}/lib"/>
-    <property name="reports.dir" location="${build.dir}/reports"/>
-    <property name="slop.threshold" value="10"/>
+    <property   name="build.dir"          location="build"/>
+    <property   name="classes.dir"        location="${build.dir}/classes"/>
+    <property   name="dist.dir"           location="${build.dir}/dist"/>
+    <property   name="src.dir"            location="src/main/java"/>
+    <property   name="resources.dir"      location="src/main/resources"/>
+    <property   name="doc.dir"            location="${build.dir}/doc"/>
+    <property   name="ivy.reports.dir"    location="${build.dir}/ivy-reports"/>
+    <property   name="test.src.dir"       location="src/test/java"/>
+    <property   name="test.classes.dir"   location="${build.dir}/test-classes"/>
+    <property   name="test.reports.dir"   location="${build.dir}/test-reports"/>
+    <property   name="lib.dir"            location="${build.dir}/lib"/>
+    <property   name="reports.dir"        location="${build.dir}/reports"/>
+    <property   name="slop.threshold"     value="10"/>
 
     <!-- AI Pattern Detection -->
-    <property name="slop.src.dir" location=".github/tools/slop"/>
-    <property name="slop.classes.dir"
-              location="${build.dir}/slop/classes"/>
-    <property name="slop.report.dir"
-              location="${reports.dir}/slop"/>
-    <property name="slop.scan.dir" location="src"/>
+    <property   name="slop.src.dir"       location=".github/tools/slop"/>
+    <property   name="slop.classes.dir"   location="${build.dir}/slop/classes"/>
+    <property   name="slop.report.dir"    location="${reports.dir}/slop"/>
+    <property   name="slop.scan.dir"      location="src"/>
 
     <target name="clean">
         <echo>Cleaning temporary directories...</echo>
@@ -117,10 +115,10 @@
         <java classname="com.puppycrawl.tools.checkstyle.Main"
               classpathref="checkstyle.path"
               fork="true"
-              failonerror="false">
+              failonerror="true">
             <sysproperty key="org.checkstyle.sun.suppressionfilter.config"
                          value="src/main/resources/checkstyle-suppressions.xml"/>
-            <arg line="-c /sun_checks.xml -f xml -o ${reports.dir}/checkstyle-result.xml ${src.dir}"/>
+            <arg line="-c src/main/resources/checkstyle.xml -f xml -o ${reports.dir}/checkstyle-result.xml ${src.dir}"/>
         </java>
         <echo>Checkstyle report: ${reports.dir}/checkstyle-result.xml</echo>
     </target>
@@ -147,7 +145,7 @@
 
     </target>
 
-    <target name="ai"
+    <target name="ai-check"
             depends="compile-slop-detector"
             description="Runs Java AI Pattern Detection">
 
@@ -191,8 +189,19 @@
         </junitlauncher>
     </target>
 
-    <target name="build" depends="compile-tests" description="Builds the project">
+    <target name="build" depends="compile-tests, build-jar" description="Builds the project">
         <echo>Building...</echo>
+    </target>
+
+    <target name="run" depends="compile" description="Runs the application">
+        <java classname="com.rocs.rc.ohs.Main"
+              fork="true"
+              failonerror="true">
+            <classpath>
+                <pathelement location="${classes.dir}"/>
+                <path refid="runtime.path"/>
+            </classpath>
+        </java>
     </target>
 
     <target name="generate-javadoc">
@@ -225,14 +234,56 @@
         <echo message="java doc has been generated!"/>
     </target>
 
-    <target name="build-jar" description="Creates a jar file for the project">
-        <jar destfile="${dist.dir}/${artifact.name}.jar"
+    <target name="build-jar" depends="compile" description="Creates a jar file for the project">
+        <jar destfile="${dist.dir}/${artifact.name}-${version}.jar"
              basedir="${classes.dir}">
             <manifest>
                 <attribute name="Main-Class"
-                           value="com.rocs.rc.ohs.ClinicApp"/>
+                           value="com.rocs.rc.ohs.Main"/>
+                <attribute name="Implementation-Version"
+                           value="${version}"/>
             </manifest>
         </jar>
+    </target>
+
+    <target name="publish" depends="build-jar"
+            description="Publishes the built artifact to the local Maven repository (~/.m2)">
+        <property name="artifact.group.path" value="com/rocs"/>
+        <property name="m2.dir"
+                  location="${user.home}/.m2/repository/${artifact.group.path}/${artifact.name}/${version}"/>
+        <mkdir dir="${m2.dir}"/>
+        <copy file="${dist.dir}/${artifact.name}-${version}.jar"
+              tofile="${m2.dir}/${artifact.name}-${version}.jar"
+              overwrite="true"/>
+        <echo>Published ${artifact.group}:${artifact.name}:${version} to ${m2.dir}</echo>
+    </target>
+
+    <target name="publish-github" depends="build-jar"
+            description="Publishes the built artifact to GitHub Packages (private remote repository)">
+        <property environment="env"/>
+        <condition property="github.user" value="${env.GITHUB_ACTOR}">
+            <isset property="env.GITHUB_ACTOR"/>
+        </condition>
+        <condition property="github.token" value="${env.GITHUB_TOKEN}">
+            <isset property="env.GITHUB_TOKEN"/>
+        </condition>
+        <fail unless="github.user" message="Missing github.user. Set GITHUB_ACTOR or pass -Dgithub.user=YOUR_GITHUB_USERNAME"/>
+        <fail unless="github.token" message="Missing github.token. Set GITHUB_TOKEN or pass -Dgithub.token=YOUR_GITHUB_TOKEN"/>
+        <ivy:settings file="ivysettings-github.xml"/>
+        <ivy:makepom ivyfile="ivy.xml"
+                     pomfile="${dist.dir}/${artifact.name}-${version}.pom"
+                     conf="compile,runtime">
+            <mapping conf="compile" scope="compile"/>
+            <mapping conf="runtime" scope="runtime"/>
+        </ivy:makepom>
+        <ivy:publish resolver="github"
+                     pubrevision="${version}"
+                     overwrite="true"
+                     publishivy="false"
+                     forcedeliver="true">
+            <artifacts pattern="${dist.dir}/[artifact]-[revision].[ext]"/>
+        </ivy:publish>
+        <echo>Published ${artifact.group}:${artifact.name}:${version} to GitHub Packages (rocs2026/rc-ohs)</echo>
     </target>
 
 </project>

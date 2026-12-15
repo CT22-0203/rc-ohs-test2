@@ -9,7 +9,7 @@ create database rcis;
 create user 'rcis'@'localhost' identified by 'Changeme0';
 
 -- grant
-grant select, insert, update, delete on rcis.* to 'rcis'@'localhost';
+grant select, insert, update on rcis.* to 'rcis'@'localhost';
 grant create, alter, references on rcis.* to 'rcis'@'localhost';
 grant create view, show view on rcis.* to 'rcis'@'localhost';
 grant create routine, execute on rcis.* to 'rcis'@'localhost';
@@ -173,6 +173,17 @@ create table prescription (
     check (quantity_to_dispense > 0)
 );
 
+create table referral (
+    id varchar(36) primary key,
+    patient_id varchar(36) null,
+    consultation_id varchar(36) null,
+    personnel_id varchar(36) not null,
+    referred_to varchar(255) null,
+    reason_for text not null,
+    foreign key (patient_id) references person (id),
+    foreign key (consultation_id) references consultation (id),
+    foreign key (personnel_id) references personnel (id)
+);
 -- create test data
 
 
@@ -263,6 +274,10 @@ insert into prescription (id, consultation_id, medicine_stock_id, personnel_id, 
 ('be1215cb-d1f2-415b-ba58-c8510d6579b7', 'a451a504-a3d4-4721-bf8d-a18b8c199356', 'cff69d39-caa4-4a79-978b-8927f5b0c1a4', '64ffaffe-79b5-4690-bbd4-587507b6859c', 1, '500mg', 'Every 6 hours', 'Take after meals'),
 ('71525039-9ceb-4b7b-b295-ce151a53678d', 'a451a504-a3d4-4721-bf8d-a18b8c199356', '70aaf305-a7f5-41f1-bd0a-6ad73c042be9', '64ffaffe-79b5-4690-bbd4-587507b6859c', 2, '500mg', '3 times a day', 'Finish all capsules');
 
+insert into referral (id, patient_id ,consultation_id, personnel_id, referred_to, reason_for) values
+('e72e373a-dfce-4718-b2b7-de3c38c4f17b', 'f04cac48-889d-4a62-9a2b-a274406ece20' , 'a451a504-a3d4-4721-bf8d-a18b8c199356', '64ffaffe-79b5-4690-bbd4-587507b6859c', 'Ospital ng Tagaytay', 'Persistent cough and fever'),
+('b5ec3096-3fce-4735-89d9-c96e6ea7317c', null, null, '64ffaffe-79b5-4690-bbd4-587507b6859c', null, 'For further Medical Evaluation');
+
 -- create join, function, view, procedure
 delimiter $$
 create function fn_remaining_stock (p_medicine_stock_id varchar(36))
@@ -279,6 +294,15 @@ begin
      group by ms.id, ms.quantity_received;
 
     return v_remaining;
+end$$
+delimiter ;
+
+delimiter $$
+create function fn_can_dispense (p_medicine_stock_id varchar(36), p_quantity int)
+returns boolean
+reads sql data
+begin
+    return fn_remaining_stock(p_medicine_stock_id) - p_quantity >= 0;
 end$$
 delimiter ;
 
