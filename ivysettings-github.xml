@@ -14,6 +14,6 @@
     <resolvers>
         <ibiblio name="github"
                  m2compatible="true"
-                 root="https://maven.pkg.github.com/CT22-0203/rc-ohs-test2"/>
+                 root="https://maven.pkg.github.com/rocs2026/rc-ohs"/>
     </resolvers>
 </ivysettings>
