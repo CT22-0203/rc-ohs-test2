@@ -5,7 +5,7 @@
     <info
             organisation="com.rocs"
             module="rc-ohs-test2"
-            revision="1.0.0"
+            revision="1.0.1"
             status="integration">
     </info>
 
@@ -26,6 +26,11 @@
         <conf   name="checkstyle"
                 visibility="private"/>
     </configurations>
+
+    <publications>
+        <artifact name="rc-ohs-test2" type="jar" ext="jar" conf="*"/>
+        <artifact name="rc-ohs-test2" type="pom" ext="pom" conf="*"/>
+    </publications>
 
     <dependencies>
         <!--Database connectivity-->
