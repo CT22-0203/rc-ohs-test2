@@ -3,7 +3,6 @@ name: Publish package to GitHub Packages
 on:
   push:
     branches: [ "main" ]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -46,6 +45,8 @@ jobs:
 
       - name: Publish to GitHub Packages
         env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Publishing to a different private package-host repo requires a classic PAT.
+          # The built-in GITHUB_TOKEN cannot publish to CT22-0203/rc-ohs-test2-packages.
+          GITHUB_ACTOR: ${{ secrets.RELEASE_ACTOR }}
+          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: ant -lib "$HOME/.ant/lib" publish-github
