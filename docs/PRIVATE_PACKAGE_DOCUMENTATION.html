@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Private Maven Package Setup — rc-ohs-test2</title>
+<style>
+@page { size: A4; margin: 18mm; }
+body { font-family: "Segoe UI", Arial, sans-serif; font-size: 11pt; line-height: 1.45; color: #222; }
+h1 { font-size: 22pt; border-bottom: 2px solid #2f5496; padding-bottom: 6px; }
+h2 { font-size: 15pt; color: #2f5496; margin-top: 22px; border-bottom: 1px solid #ccc; padding-bottom: 3px; }
+h3 { font-size: 12pt; margin-top: 14px; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; }
+th, td { border: 1px solid #bbb; padding: 5px 8px; text-align: left; vertical-align: top; }
+th { background: #eef3fb; }
+code, pre { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt; }
+pre { background: #f6f6f6; border: 1px solid #ddd; padding: 8px; white-space: pre-wrap; }
+blockquote { border-left: 4px solid #2f5496; background: #f4f7fc; margin: 10px 0; padding: 6px 12px; }
+small { color: #666; }
+</style>
+</head>
+<body>
+
+<h1>Private Maven Package Setup — rc-ohs-test2</h1>
+
+<h2>1. Objective</h2>
+<p>Publish the <code>rc-ohs-test2</code> artifact as a <strong>private Maven package</strong> while keeping the source repository <strong>public</strong>, at no additional cost, with updates published only after an approved pull request is merged into <code>main</code>.</p>
+<table>
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>Public source repository</td><td><code>CT22-0203/rc-ohs-test2</code></td></tr>
+<tr><td>Private package repository</td><td><code>CT22-0203/rc-ohs-test2-packages</code></td></tr>
+<tr><td>Coordinates</td><td><code>com.rocs:rc-ohs-test2:&lt;version&gt;</code></td></tr>
+<tr><td>Registry root</td><td><code>https://maven.pkg.github.com/ct22-0203/rc-ohs-test2-packages</code></td></tr>
+<tr><td>Version scheme</td><td><code>1.0.${GITHUB_RUN_NUMBER}</code> in CI</td></tr>
+</table>
+<blockquote>The repository owner in a Maven registry URL must be lowercase (<code>ct22-0203</code>), even though the GitHub account is written as <code>CT22-0203</code>.</blockquote>
+
+<h2>2. Why a separate repository is required</h2>
+<p>GitHub's Apache Maven registry only supports repository-scoped permissions. A Maven package cannot have visibility separate from the repository where it was published. Publishing to the public source repo would make the artifact public. Therefore the artifact is published to the separate private repository <code>CT22-0203/rc-ohs-test2-packages</code>, while the source repository remains public. Only assigned collaborators get <strong>Read</strong> access to the private package repository.</p>
+<p>GitHub Free includes 500 MB storage and 1 GB monthly data transfer for private packages. The JAR is about 63 KB, so no payment is required.</p>
+
+<h2>3. Publishing flow</h2>
+<pre>Approved PR merged to main
+        ↓
+.github/workflows/publish-package.yml runs automatically
+        ↓
+Version = 1.0.&lt;GITHUB_RUN_NUMBER&gt;
+        ↓
+build.properties + ivy.xml version updated
+        ↓
+Ant + Ivy: makepom → ivy:publish (JAR + POM)
+        ↓
+Private package repo: CT22-0203/rc-ohs-test2-packages</pre>
+<p><code>workflow_dispatch</code> was deliberately removed: there is no manual trigger. The built-in <code>GITHUB_TOKEN</code> cannot publish to a different private repo, so a <strong>classic PAT</strong> is used through repository secrets.</p>
+<table>
+<tr><th>Secret (in CT22-0203/rc-ohs-test2)</th><th>Value</th></tr>
+<tr><td><code>RELEASE_ACTOR</code></td><td><code>CT22-0203</code></td></tr>
+<tr><td><code>RELEASE_TOKEN</code></td><td>Classic PAT with <code>write:packages</code> and <code>read:packages</code></td></tr>
+</table>
+<p>Secret names may only contain letters, numbers and underscores — do not use <code>CT22-0203</code> as a name (the hyphen is rejected). GitHub Packages accepts classic PATs only, not fine-grained tokens. Authorize SSO if required.</p>
+
+<h3>Critical build detail: publish the POM too</h3>
+<p>Without a <code>&lt;publications&gt;</code> block, Ivy uploads the JAR only and the POM returns HTTP 404, so Maven cannot resolve transitive dependencies.</p>
+<pre>&lt;publications&gt;
+    &lt;artifact name="rc-ohs-test2" type="jar" ext="jar" conf="*"/&gt;
+    &lt;artifact name="rc-ohs-test2" type="pom" ext="pom" conf="*"/&gt;
+&lt;/publications&gt;</pre>
+<p>Schema order: <code>info → configurations → publications → dependencies</code>.</p>
+
+<h2>4. Release checklist (publisher)</h2>
+<ol>
+<li>Create the private repository <code>CT22-0203/rc-ohs-test2-packages</code>.</li>
+<li>Add <code>RELEASE_ACTOR</code> and <code>RELEASE_TOKEN</code> secrets to the source repository.</li>
+<li>Add assigned collaborators to the private package repository with <strong>Read</strong> access.</li>
+<li>Merge the approved PR into <code>main</code>; the workflow publishes automatically.</li>
+<li>Verify visibility = <code>private</code>, linked repo = <code>rc-ohs-test2-packages</code>, and both POM and JAR return HTTP 200.</li>
+</ol>
+
+<h2>5. Local publishing (maintainer)</h2>
+<pre># github.properties — gitignored, never committed
+github.user=CT22-0203
+github.token=&lt;classic PAT&gt;</pre>
+<pre>ant publish-github</pre>
+<p>Bump the version in <code>build.properties</code> and <code>ivy.xml</code> before each new local version. <code>overwrite="true"</code> is set in <code>build.xml</code>.</p>
+
+<h2>6. Consuming the artifact</h2>
+<h3>6.1 ~/.m2/settings.xml</h3>
+<pre>&lt;settings xmlns="http://maven.apache.org/SETTINGS/1.0.0" ...&gt;
+    &lt;servers&gt;
+        &lt;server&gt;
+            &lt;id&gt;github&lt;/id&gt;
+            &lt;username&gt;YOUR_GITHUB_USERNAME&lt;/username&gt;
+            &lt;password&gt;YOUR_READ_PACKAGES_PAT&lt;/password&gt;
+        &lt;/server&gt;
+    &lt;/servers&gt;
+&lt;/settings&gt;</pre>
+<p>Use a classic PAT with <code>read:packages</code>; keep the file out of source control.</p>
+
+<h3>6.2 pom.xml</h3>
+<pre>&lt;properties&gt;
+    &lt;rc.ohs.version&gt;1.0.8&lt;/rc.ohs.version&gt;
+&lt;/properties&gt;
+
+&lt;repositories&gt;
+    &lt;repository&gt;
+        &lt;id&gt;github&lt;/id&gt;
+        &lt;url&gt;https://maven.pkg.github.com/ct22-0203/rc-ohs-test2-packages&lt;/url&gt;
+    &lt;/repository&gt;
+&lt;/repositories&gt;
+
+&lt;dependencies&gt;
+    &lt;dependency&gt;
+        &lt;groupId&gt;com.rocs&lt;/groupId&gt;
+        &lt;artifactId&gt;rc-ohs-test2&lt;/artifactId&gt;
+        &lt;version&gt;${rc.ohs.version}&lt;/version&gt;
+    &lt;/dependency&gt;
+&lt;/dependencies&gt;</pre>
+<p>The <code>&lt;id&gt;github&lt;/id&gt;</code> must match in both files. Update <code>&lt;rc.ohs.version&gt;</code> when a new version is published.</p>
+
+<h3>6.3 Build</h3>
+<pre>mvn -U compile</pre>
+<p><code>-U</code> forces metadata re-check and clears stale failed-download cache. Manual renaming or copying of JARs into <code>~/.m2/repository</code> is not needed.</p>
+
+<h2>7. Verification evidence</h2>
+<table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr><td>Workflow run #8</td><td>success</td></tr>
+<tr><td>Published version</td><td>1.0.8</td></tr>
+<tr><td>POM / JAR</td><td>HTTP 200 — 2464 / 62768 bytes</td></tr>
+<tr><td>Package visibility</td><td>private</td></tr>
+<tr><td>Linked repository</td><td>CT22-0203/rc-ohs-test2-packages</td></tr>
+<tr><td>Consumer build</td><td>mvn -U compile → BUILD SUCCESS</td></tr>
+<tr><td>Local cache</td><td>~/.m2/repository/com/rocs/rc-ohs-test2/1.0.8/ contains JAR + POM</td></tr>
+</table>
+
+<h2>8. Troubleshooting</h2>
+<table>
+<tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr>
+<tr><td>422 “already associated with another repository”</td><td>Same package name linked to a different repo</td><td>Delete the old package in GitHub UI, then publish to the private repo</td></tr>
+<tr><td>401 / Unauthorized</td><td>Wrong PAT, missing scope, SSO not authorized</td><td>Classic PAT with <code>write:packages</code>; authorize SSO</td></tr>
+<tr><td>Secret name rejected</td><td>Hyphen in name</td><td>Name <code>RELEASE_ACTOR</code>, value <code>CT22-0203</code></td></tr>
+<tr><td>POM returns 404</td><td>No <code>&lt;publications&gt;</code> in ivy.xml</td><td>Declare JAR + POM publications</td></tr>
+<tr><td>AccessDenied “Request has expired”</td><td>Browser link valid for 300 seconds</td><td>Refresh the page or use <code>mvn -U compile</code></td></tr>
+<tr><td>Dependency not updating</td><td>Stale version property / Maven cache</td><td>Update <code>&lt;rc.ohs.version&gt;</code>, run <code>mvn -U compile</code></td></tr>
+</table>
+
+<p><small>Prepared for Confluence documentation. Source: rc-ohs-test2, December 2026.</small></p>
+
+</body>
+</html>
