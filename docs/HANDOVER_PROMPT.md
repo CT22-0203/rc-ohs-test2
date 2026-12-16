@@ -61,6 +61,10 @@ Implementation requirements (learned from rc-ohs-test2):
 11. A browser download link from the GitHub Packages page expires after 300 seconds
     (AccessDenied / Request has expired). Consumers should use Maven, not manual downloads.
 
+For the exact UI steps to create the classic PATs (scopes, expiration, SSO authorization),
+follow "Setup 2" in docs/PRIVATE_PACKAGE_DOCUMENTATION.md. Full step-by-step setup is in
+Sections 1-11 of that document.
+
 Deliverables:
 - All repo changes on a separate branch with a PR ready to merge into main.
 - Verification evidence: package visibility private, linked to the private repo, POM and
