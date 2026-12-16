@@ -4,6 +4,8 @@
          xmlns:ivy="antlib:org.apache.ivy.ant">
 
     <property file="build.properties"/>
+    <!-- Local GitHub credentials; ignored in GitHub Actions when secrets are used. -->
+    <property file="github.properties"/>
     <!--    Build properties-->
     <property   name="build.dir"          location="build"/>
     <property   name="classes.dir"        location="${build.dir}/classes"/>
@@ -269,21 +271,23 @@
         </condition>
         <fail unless="github.user" message="Missing github.user. Set GITHUB_ACTOR or pass -Dgithub.user=YOUR_GITHUB_USERNAME"/>
         <fail unless="github.token" message="Missing github.token. Set GITHUB_TOKEN or pass -Dgithub.token=YOUR_GITHUB_TOKEN"/>
-        <ivy:settings file="ivysettings-github.xml"/>
-        <ivy:makepom ivyfile="ivy.xml"
+        <ivy:settings id="github.settings" file="ivysettings-github.xml"/>
+        <ivy:makepom settingsRef="github.settings"
+                     ivyfile="ivy.xml"
                      pomfile="${dist.dir}/${artifact.name}-${version}.pom"
                      conf="compile,runtime">
             <mapping conf="compile" scope="compile"/>
             <mapping conf="runtime" scope="runtime"/>
         </ivy:makepom>
-        <ivy:publish resolver="github"
+        <ivy:publish settingsRef="github.settings"
+                     resolver="github"
                      pubrevision="${version}"
                      overwrite="true"
                      publishivy="false"
                      forcedeliver="true">
             <artifacts pattern="${dist.dir}/[artifact]-[revision].[ext]"/>
         </ivy:publish>
-        <echo>Published ${artifact.group}:${artifact.name}:${version} to GitHub Packages (rocs2026/rc-ohs)</echo>
+        <echo>Published ${artifact.group}:${artifact.name}:${version} to GitHub Packages (${github.repository})</echo>
     </target>
 
 </project>

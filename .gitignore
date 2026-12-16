@@ -3,4 +3,5 @@
 /build/
 /out/
 /target/
+/github.properties
 *.iml
