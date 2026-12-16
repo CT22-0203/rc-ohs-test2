@@ -43,6 +43,20 @@ jobs:
           grep '^version=' build.properties
           grep 'revision=' ivy.xml | head -n 1
 
+      - name: Validate publishing credentials
+        env:
+          RELEASE_ACTOR: ${{ secrets.RELEASE_ACTOR }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [ -z "$RELEASE_ACTOR" ]; then
+            echo "::error::RELEASE_ACTOR is empty. Add the GitHub username as a repository secret."
+            exit 1
+          fi
+          if [ -z "$RELEASE_TOKEN" ]; then
+            echo "::error::RELEASE_TOKEN is empty. Add a classic PAT with write:packages as a repository secret."
+            exit 1
+          fi
+
       - name: Publish to GitHub Packages
         env:
           # Publishing to a different private package-host repo requires a classic PAT.
