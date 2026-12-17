@@ -160,7 +160,7 @@ Published version  → &lt;BASE&gt;-rc.&lt;N&gt;+&lt;hash&gt;</pre>
 github.user=&lt;OWNER&gt;
 github.token=&lt;PUBLISHER_PAT&gt;</pre>
 <pre>ant publish-github</pre>
-<p>Bump the version in both <code>build.properties</code> and <code>ivy.xml</code> before a new local version.</p>
+<p>Both files default to the <strong>base version</strong> (<code>1.0.0</code>), matching <code>BASE_VERSION</code> in the workflow. CI overwrites them at run time with <code>1.0.0-rc.&lt;N&gt;+&lt;hash&gt;</code>; a local <code>ant publish-github</code> uses whatever is in the files. Bump both <code>build.properties</code> and <code>ivy.xml</code> before a new local version. <code>build.xml</code> reads <code>${version}</code> dynamically and has no hardcoded version.</p>
 
 <h2>Setup 8 — Consumer local configuration</h2>
 <h3>8.1 ~/.m2/settings.xml</h3>
