@@ -4,4 +4,5 @@
 /out/
 /target/
 /github.properties
+/docs/HANDOVER_PROMPT.md
 *.iml

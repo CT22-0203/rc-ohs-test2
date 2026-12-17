@@ -2,88 +2,154 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Private Maven Package Setup — rc-ohs-test2</title>
+<title>Private Maven Package Setup (Reusable Template)</title>
 <style>
-@page { size: A4; margin: 18mm; }
-body { font-family: "Segoe UI", Arial, sans-serif; font-size: 11pt; line-height: 1.45; color: #222; }
-h1 { font-size: 22pt; border-bottom: 2px solid #2f5496; padding-bottom: 6px; }
-h2 { font-size: 15pt; color: #2f5496; margin-top: 22px; border-bottom: 1px solid #ccc; padding-bottom: 3px; }
-h3 { font-size: 12pt; margin-top: 14px; }
-table { border-collapse: collapse; width: 100%; margin: 10px 0; }
-th, td { border: 1px solid #bbb; padding: 5px 8px; text-align: left; vertical-align: top; }
+@page { size: A4; margin: 16mm; }
+body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.4; color: #222; }
+h1 { font-size: 21pt; border-bottom: 2px solid #2f5496; padding-bottom: 6px; }
+h2 { font-size: 14pt; color: #2f5496; margin-top: 20px; border-bottom: 1px solid #ccc; padding-bottom: 3px; }
+h3 { font-size: 11.5pt; margin-top: 12px; }
+table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+th, td { border: 1px solid #bbb; padding: 4px 7px; text-align: left; vertical-align: top; }
 th { background: #eef3fb; }
-code, pre { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt; }
-pre { background: #f6f6f6; border: 1px solid #ddd; padding: 8px; white-space: pre-wrap; }
-blockquote { border-left: 4px solid #2f5496; background: #f4f7fc; margin: 10px 0; padding: 6px 12px; }
+code, pre { font-family: Consolas, "Courier New", monospace; font-size: 9pt; }
+pre { background: #f6f6f6; border: 1px solid #ddd; padding: 7px; white-space: pre-wrap; }
+blockquote { border-left: 4px solid #2f5496; background: #f4f7fc; margin: 8px 0; padding: 5px 12px; }
 small { color: #666; }
 </style>
 </head>
 <body>
 
-<h1>Private Maven Package Setup — rc-ohs-test2</h1>
+<h1>Private Maven Package Setup (Reusable Template)</h1>
+<p>Step-by-step guide to publish a private Maven artifact from a public source repository and consume it from another Maven project, at no cost. Replace every placeholder with your own values.</p>
 
-<h2>1. Objective</h2>
-<p>Publish the <code>rc-ohs-test2</code> artifact as a <strong>private Maven package</strong> while keeping the source repository <strong>public</strong>, at no additional cost, with updates published only after an approved pull request is merged into <code>main</code>.</p>
+<h2>Naming placeholders</h2>
+<table>
+<tr><th>Placeholder</th><th>Meaning</th><th>Example</th></tr>
+<tr><td><code>&lt;OWNER&gt;</code></td><td>GitHub user/organization that owns the repos</td><td><code>my-org</code></td></tr>
+<tr><td><code>&lt;owner&gt;</code></td><td>Lowercase form used in registry URLs</td><td><code>my-org</code></td></tr>
+<tr><td><code>&lt;SOURCE_REPO&gt;</code></td><td>Public source repository</td><td><code>my-app</code></td></tr>
+<tr><td><code>&lt;PACKAGE_REPO&gt;</code></td><td>Private repo hosting the Maven package</td><td><code>my-app-packages</code></td></tr>
+<tr><td><code>&lt;GROUP_ID&gt;</code></td><td>Maven groupId / Ivy organisation</td><td><code>com.example</code></td></tr>
+<tr><td><code>&lt;ARTIFACT_ID&gt;</code></td><td>Maven artifactId / Ivy module</td><td><code>my-app</code></td></tr>
+<tr><td><code>&lt;VERSION&gt;</code></td><td>Published version</td><td><code>1.0.4</code></td></tr>
+<tr><td><code>&lt;CONSUMER_REPO&gt;</code></td><td>Consuming project/repository</td><td><code>my-app-fx-test</code></td></tr>
+<tr><td><code>&lt;PUBLISHER_PAT&gt;</code></td><td>Classic PAT with <code>write:packages</code></td><td>—</td></tr>
+<tr><td><code>&lt;READ_PAT&gt;</code></td><td>Classic PAT with <code>read:packages</code></td><td>—</td></tr>
+</table>
+<blockquote>The repository owner in a Maven registry URL must be lowercase (<code>&lt;owner&gt;</code>), even if the GitHub account is written with uppercase letters.</blockquote>
+
+<h2>0. Overview</h2>
 <table>
 <tr><th>Item</th><th>Value</th></tr>
-<tr><td>Public source repository</td><td><code>CT22-0203/rc-ohs-test2</code></td></tr>
-<tr><td>Private package repository</td><td><code>CT22-0203/rc-ohs-test2-packages</code></td></tr>
-<tr><td>Coordinates</td><td><code>com.rocs:rc-ohs-test2:&lt;version&gt;</code></td></tr>
-<tr><td>Registry root</td><td><code>https://maven.pkg.github.com/ct22-0203/rc-ohs-test2-packages</code></td></tr>
-<tr><td>Version scheme</td><td><code>1.0.${GITHUB_RUN_NUMBER}</code> in CI</td></tr>
+<tr><td>Public source repository</td><td><code>&lt;OWNER&gt;/&lt;SOURCE_REPO&gt;</code></td></tr>
+<tr><td>Private package repository</td><td><code>&lt;OWNER&gt;/&lt;PACKAGE_REPO&gt;</code></td></tr>
+<tr><td>Coordinates</td><td><code>&lt;GROUP_ID&gt;:&lt;ARTIFACT_ID&gt;:&lt;VERSION&gt;</code></td></tr>
+<tr><td>Registry root</td><td><code>https://maven.pkg.github.com/&lt;owner&gt;/&lt;PACKAGE_REPO&gt;</code></td></tr>
+<tr><td>CI version</td><td><code>1.0.${GITHUB_RUN_NUMBER}</code> (example scheme)</td></tr>
 </table>
-<blockquote>The repository owner in a Maven registry URL must be lowercase (<code>ct22-0203</code>), even though the GitHub account is written as <code>CT22-0203</code>.</blockquote>
+<p>A GitHub Maven package is repository-scoped: it cannot have visibility separate from its repository. Publishing to a public source repo would expose the artifact, so use a separate private repo. GitHub Free includes 500 MB storage and 1 GB monthly transfer — no payment needed for a small JAR.</p>
 
-<h2>2. Why a separate repository is required</h2>
-<p>GitHub's Apache Maven registry only supports repository-scoped permissions. A Maven package cannot have visibility separate from the repository where it was published. Publishing to the public source repo would make the artifact public. Therefore the artifact is published to the separate private repository <code>CT22-0203/rc-ohs-test2-packages</code>, while the source repository remains public. Only assigned collaborators get <strong>Read</strong> access to the private package repository.</p>
-<p>GitHub Free includes 500 MB storage and 1 GB monthly data transfer for private packages. The JAR is about 63 KB, so no payment is required.</p>
-
-<h2>3. Publishing flow</h2>
-<pre>Approved PR merged to main
-        ↓
-.github/workflows/publish-package.yml runs automatically
-        ↓
-Version = 1.0.&lt;GITHUB_RUN_NUMBER&gt;
-        ↓
-build.properties + ivy.xml version updated
-        ↓
-Ant + Ivy: makepom → ivy:publish (JAR + POM)
-        ↓
-Private package repo: CT22-0203/rc-ohs-test2-packages</pre>
-<p><code>workflow_dispatch</code> was deliberately removed: there is no manual trigger. The built-in <code>GITHUB_TOKEN</code> cannot publish to a different private repo, so a <strong>classic PAT</strong> is used through repository secrets.</p>
-<table>
-<tr><th>Secret (in CT22-0203/rc-ohs-test2)</th><th>Value</th></tr>
-<tr><td><code>RELEASE_ACTOR</code></td><td><code>CT22-0203</code></td></tr>
-<tr><td><code>RELEASE_TOKEN</code></td><td>Classic PAT with <code>write:packages</code> and <code>read:packages</code></td></tr>
-</table>
-<p>Secret names may only contain letters, numbers and underscores — do not use <code>CT22-0203</code> as a name (the hyphen is rejected). GitHub Packages accepts classic PATs only, not fine-grained tokens. Authorize SSO if required.</p>
-
-<h3>Critical build detail: publish the POM too</h3>
-<p>Without a <code>&lt;publications&gt;</code> block, Ivy uploads the JAR only and the POM returns HTTP 404, so Maven cannot resolve transitive dependencies.</p>
-<pre>&lt;publications&gt;
-    &lt;artifact name="rc-ohs-test2" type="jar" ext="jar" conf="*"/&gt;
-    &lt;artifact name="rc-ohs-test2" type="pom" ext="pom" conf="*"/&gt;
-&lt;/publications&gt;</pre>
-<p>Schema order: <code>info → configurations → publications → dependencies</code>.</p>
-
-<h2>4. Release checklist (publisher)</h2>
+<h2>Setup 1 — Create the private package repository</h2>
 <ol>
-<li>Create the private repository <code>CT22-0203/rc-ohs-test2-packages</code>.</li>
-<li>Add <code>RELEASE_ACTOR</code> and <code>RELEASE_TOKEN</code> secrets to the source repository.</li>
-<li>Add assigned collaborators to the private package repository with <strong>Read</strong> access.</li>
-<li>Merge the approved PR into <code>main</code>; the workflow publishes automatically.</li>
-<li>Verify visibility = <code>private</code>, linked repo = <code>rc-ohs-test2-packages</code>, and both POM and JAR return HTTP 200.</li>
+<li>Open <code>https://github.com/new</code>.</li>
+<li>Owner <code>&lt;OWNER&gt;</code>, name <code>&lt;PACKAGE_REPO&gt;</code> (e.g. <code>&lt;SOURCE_REPO&gt;-packages</code>).</li>
+<li>Visibility: <strong>Private</strong>; click <strong>Create repository</strong>.</li>
+<li>Confirm <code>&lt;OWNER&gt;/&lt;SOURCE_REPO&gt;</code> stays <strong>Public</strong>.</li>
 </ol>
+<blockquote>Collision rule: a Maven package name is unique per owner and bound to its first repository. Publishing the same coordinates elsewhere fails with <code>422 ... already associated with another repository</code>. Delete the old package first.</blockquote>
 
-<h2>5. Local publishing (maintainer)</h2>
-<pre># github.properties — gitignored, never committed
-github.user=CT22-0203
-github.token=&lt;classic PAT&gt;</pre>
+<h2>Setup 2 — Create classic personal access tokens</h2>
+<p>GitHub Packages Maven accepts <strong>classic PATs only</strong>; fine-grained <code>github_pat_...</code> tokens do not work.</p>
+<h3>2.1 Publisher token</h3>
+<ol>
+<li>Open <code>https://github.com/settings/tokens</code> (Settings → Developer settings → Personal access tokens → Tokens (classic)).</li>
+<li><strong>Generate new token</strong> → <strong>Generate new token (classic)</strong>.</li>
+<li>Note: <code>&lt;SOURCE_REPO&gt;-publish</code>; choose expiration (e.g. 90 days), not "No expiration".</li>
+<li>Scopes: <code>repo</code> and <code>write:packages</code> (<code>read:packages</code> auto-selected).</li>
+<li>Generate, copy immediately, save as <code>&lt;PUBLISHER_PAT&gt;</code>.</li>
+<li>If SSO is enforced, click <strong>Configure SSO</strong> and authorize <code>&lt;OWNER&gt;</code>.</li>
+</ol>
+<h3>2.2 Consumer / read token</h3>
+<ol>
+<li>Same menu → <strong>Generate new token (classic)</strong>.</li>
+<li>Note: <code>&lt;SOURCE_REPO&gt;-read</code>; scope <code>read:packages</code> (add <code>repo</code> only if private repo access is denied).</li>
+<li>Generate, copy, save as <code>&lt;READ_PAT&gt;</code>; authorize SSO if needed.</li>
+<li>Each collaborator creates their own token; never share tokens.</li>
+</ol>
+<table>
+<tr><th>Do</th><th>Do not</th></tr>
+<tr><td>Use classic PAT; store in secrets / local settings</td><td>Use fine-grained PAT for Maven; commit tokens; paste tokens in chat or Confluence</td></tr>
+</table>
+
+<h2>Setup 3 — Add the secrets</h2>
+<h3>3.1 Source repo</h3>
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td><code>RELEASE_ACTOR</code></td><td><code>&lt;OWNER&gt;</code></td></tr>
+<tr><td><code>RELEASE_TOKEN</code></td><td><code>&lt;PUBLISHER_PAT&gt;</code></td></tr>
+</table>
+<blockquote>Secret names allow only letters, numbers and underscores. Put the owner in the VALUE of <code>RELEASE_ACTOR</code>, never in the name.) </blockquote>
+<h3>3.2 Consumer repo</h3>
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td><code>READ_PACKAGES_ACTOR</code></td><td><code>&lt;OWNER&gt;</code></td></tr>
+<tr><td><code>READ_PACKAGES_TOKEN</code></td><td><code>&lt;READ_PAT&gt;</code></td></tr>
+</table>
+<p>The built-in <code>GITHUB_TOKEN</code> cannot publish to or read from a different private repo.</p>
+
+<h2>Setup 4 — Configure source project files</h2>
+<h3>4.1 build.properties</h3>
+<pre>temp.directories=out/,build/
+version=&lt;VERSION&gt;
+copyright.year=&lt;YEAR&gt;
+artifact.name=&lt;ARTIFACT_ID&gt;
+artifact.group=&lt;GROUP_ID&gt;
+github.repository=&lt;OWNER&gt;/&lt;PACKAGE_REPO&gt;</pre>
+<h3>4.2 ivy.xml</h3>
+<pre>&lt;info organisation="&lt;GROUP_ID&gt;" module="&lt;ARTIFACT_ID&gt;"
+      revision="&lt;VERSION&gt;" status="integration"/&gt;
+
+&lt;configurations&gt;...&lt;/configurations&gt;
+
+&lt;publications&gt;
+    &lt;artifact name="&lt;ARTIFACT_ID&gt;" type="jar" ext="jar" conf="*"/&gt;
+    &lt;artifact name="&lt;ARTIFACT_ID&gt;" type="pom" ext="pom" conf="*"/&gt;
+&lt;/publications&gt;
+
+&lt;dependencies&gt;...&lt;/dependencies&gt;</pre>
+<p>Order: <code>info → configurations → publications → dependencies</code>. Without the publications block, the POM returns 404.</p>
+<h3>4.3 ivysettings-github.xml</h3>
+<p>Defines the <code>github</code> resolver and credentials from <code>github.user</code> / <code>github.token</code>.</p>
+<h3>4.4 build.xml — publish-github target</h3>
+<p>Reads <code>github.properties</code> locally or <code>GITHUB_ACTOR</code>/<code>GITHUB_TOKEN</code> in CI; runs <code>ivy:makepom</code>, then <code>ivy:publish</code> with <code>resolver="github"</code>, <code>overwrite="true"</code>, <code>publishivy="false"</code>.</p>
+<h3>4.5 publish-package.yml</h3>
+<p>Trigger <code>push</code> to <code>main</code> only, no <code>workflow_dispatch</code>. Steps: checkout → JDK → Ant/Ivy → version <code>1.0.${GITHUB_RUN_NUMBER}</code> → apply version → validate secrets → <code>ant publish-github</code>.</p>
+<h3>4.6 .gitignore</h3>
+<pre>/github.properties</pre>
+
+<h2>Setup 5 — Add collaborators</h2>
+<p>Open <code>&lt;OWNER&gt;/&lt;PACKAGE_REPO&gt;</code> → Settings → Collaborators and teams → Add people → <strong>Read</strong>. Each collaborator creates a read token and configures local settings.xml.</p>
+
+<h2>Setup 6 — Publish through an approved PR</h2>
+<ol>
+<li>Branch from <code>main</code>, commit, push.</li>
+<li>Open PR with <code>base: main</code>; after approval, merge.</li>
+<li>The push to <code>main</code> automatically runs the publish workflow; monitor Actions.</li>
+</ol>
+<pre>Workflow run #&lt;N&gt;  → success
+Published version  → &lt;VERSION&gt;</pre>
+<p>No manual trigger — merging an approved PR is the only way.</p>
+
+<h2>Setup 7 — Local publish (maintainer)</h2>
+<pre># github.properties — gitignored
+github.user=&lt;OWNER&gt;
+github.token=&lt;PUBLISHER_PAT&gt;</pre>
 <pre>ant publish-github</pre>
-<p>Bump the version in <code>build.properties</code> and <code>ivy.xml</code> before each new local version. <code>overwrite="true"</code> is set in <code>build.xml</code>.</p>
+<p>Bump the version in both <code>build.properties</code> and <code>ivy.xml</code> before a new local version.</p>
 
-<h2>6. Consuming the artifact</h2>
-<h3>6.1 ~/.m2/settings.xml</h3>
+<h2>Setup 8 — Consumer local configuration</h2>
+<h3>8.1 ~/.m2/settings.xml</h3>
 <pre>&lt;settings xmlns="http://maven.apache.org/SETTINGS/1.0.0" ...&gt;
     &lt;servers&gt;
         &lt;server&gt;
@@ -93,57 +159,70 @@ github.token=&lt;classic PAT&gt;</pre>
         &lt;/server&gt;
     &lt;/servers&gt;
 &lt;/settings&gt;</pre>
-<p>Use a classic PAT with <code>read:packages</code>; keep the file out of source control.</p>
-
-<h3>6.2 pom.xml</h3>
+<h3>8.2 pom.xml</h3>
 <pre>&lt;properties&gt;
-    &lt;rc.ohs.version&gt;1.0.8&lt;/rc.ohs.version&gt;
+    &lt;app.version&gt;&lt;VERSION&gt;&lt;/app.version&gt;
 &lt;/properties&gt;
 
 &lt;repositories&gt;
     &lt;repository&gt;
         &lt;id&gt;github&lt;/id&gt;
-        &lt;url&gt;https://maven.pkg.github.com/ct22-0203/rc-ohs-test2-packages&lt;/url&gt;
+        &lt;url&gt;https://maven.pkg.github.com/&lt;owner&gt;/&lt;PACKAGE_REPO&gt;&lt;/url&gt;
     &lt;/repository&gt;
 &lt;/repositories&gt;
 
 &lt;dependencies&gt;
     &lt;dependency&gt;
-        &lt;groupId&gt;com.rocs&lt;/groupId&gt;
-        &lt;artifactId&gt;rc-ohs-test2&lt;/artifactId&gt;
-        &lt;version&gt;${rc.ohs.version}&lt;/version&gt;
+        &lt;groupId&gt;&lt;GROUP_ID&gt;&lt;/groupId&gt;
+        &lt;artifactId&gt;&lt;ARTIFACT_ID&gt;&lt;/artifactId&gt;
+        &lt;version&gt;${app.version}&lt;/version&gt;
     &lt;/dependency&gt;
 &lt;/dependencies&gt;</pre>
-<p>The <code>&lt;id&gt;github&lt;/id&gt;</code> must match in both files. Update <code>&lt;rc.ohs.version&gt;</code> when a new version is published.</p>
+<p>The <code>&lt;id&gt;github&lt;/id&gt;</code> must match in both files. Update <code>&lt;app.version&gt;</code>, owner must be lowercase.</p>
+<h3>8.3 Build</h3>
+<pre>cd &lt;CONSUMER_PROJECT_DIR&gt;
+mvn -U compile</pre>
 
-<h3>6.3 Build</h3>
-<pre>mvn -U compile</pre>
-<p><code>-U</code> forces metadata re-check and clears stale failed-download cache. Manual renaming or copying of JARs into <code>~/.m2/repository</code> is not needed.</p>
+<h2>Setup 9 — Consumer in GitHub Actions</h2>
+<pre>- name: Configure GitHub Packages credentials
+  run: |
+    mkdir -p ~/.m2
+    cat &gt; ~/.m2/settings.xml &lt;&lt;'EOF'
+    &lt;settings&gt;
+      &lt;servers&gt;
+        &lt;server&gt;
+          &lt;id&gt;github&lt;/id&gt;
+          &lt;username&gt;${{ secrets.READ_PACKAGES_ACTOR }}&lt;/username&gt;
+          &lt;password&gt;${{ secrets.READ_PACKAGES_TOKEN }}&lt;/password&gt;
+        &lt;/server&gt;
+      &lt;/servers&gt;
+    &lt;/settings&gt;
+    EOF</pre>
 
-<h2>7. Verification evidence</h2>
+<h2>Setup 10 — Verification</h2>
 <table>
-<tr><th>Check</th><th>Result</th></tr>
-<tr><td>Workflow run #8</td><td>success</td></tr>
-<tr><td>Published version</td><td>1.0.8</td></tr>
-<tr><td>POM / JAR</td><td>HTTP 200 — 2464 / 62768 bytes</td></tr>
+<tr><th>Check</th><th>Expected result</th></tr>
 <tr><td>Package visibility</td><td>private</td></tr>
-<tr><td>Linked repository</td><td>CT22-0203/rc-ohs-test2-packages</td></tr>
-<tr><td>Consumer build</td><td>mvn -U compile → BUILD SUCCESS</td></tr>
-<tr><td>Local cache</td><td>~/.m2/repository/com/rocs/rc-ohs-test2/1.0.8/ contains JAR + POM</td></tr>
+<tr><td>Linked repository</td><td><code>&lt;OWNER&gt;/&lt;PACKAGE_REPO&gt;</code></td></tr>
+<tr><td>Version</td><td><code>&lt;VERSION&gt;</code></td></tr>
+<tr><td>POM / JAR</td><td>HTTP 200</td></tr>
+<tr><td>Consumer build</td><td><code>mvn -U compile</code> → BUILD SUCCESS</td></tr>
+<tr><td>Local cache</td><td>contains JAR + POM under <code>&lt;group-path&gt;/&lt;ARTIFACT_ID&gt;/&lt;VERSION&gt;</code></td></tr>
 </table>
+<p>API check: <code>GET https://api.github.com/user/packages/maven/&lt;GROUP_ID&gt;.&lt;ARTIFACT_ID&gt;</code> (or <code>/orgs/&lt;OWNER&gt;/packages?package_type=maven</code>).</p>
 
-<h2>8. Troubleshooting</h2>
+<h2>Setup 11 — Troubleshooting</h2>
 <table>
 <tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr>
-<tr><td>422 “already associated with another repository”</td><td>Same package name linked to a different repo</td><td>Delete the old package in GitHub UI, then publish to the private repo</td></tr>
-<tr><td>401 / Unauthorized</td><td>Wrong PAT, missing scope, SSO not authorized</td><td>Classic PAT with <code>write:packages</code>; authorize SSO</td></tr>
-<tr><td>Secret name rejected</td><td>Hyphen in name</td><td>Name <code>RELEASE_ACTOR</code>, value <code>CT22-0203</code></td></tr>
-<tr><td>POM returns 404</td><td>No <code>&lt;publications&gt;</code> in ivy.xml</td><td>Declare JAR + POM publications</td></tr>
-<tr><td>AccessDenied “Request has expired”</td><td>Browser link valid for 300 seconds</td><td>Refresh the page or use <code>mvn -U compile</code></td></tr>
-<tr><td>Dependency not updating</td><td>Stale version property / Maven cache</td><td>Update <code>&lt;rc.ohs.version&gt;</code>, run <code>mvn -U compile</code></td></tr>
+<tr><td>422 “already associated with another repository”</td><td>Name bound to another repo</td><td>Delete old package, republish</td></tr>
+<tr><td>401 / Unauthorized</td><td>Wrong token/scope/SSO</td><td>Classic PAT with <code>write:packages</code>; authorize SSO</td></tr>
+<tr><td>Secret name rejected</td><td>Invalid character in name</td><td>Use <code>RELEASE_ACTOR</code>; owner in value</td></tr>
+<tr><td>POM 404</td><td>No <code>&lt;publications&gt;</code></td><td>Declare JAR + POM</td></tr>
+<tr><td>Dependency not downloading</td><td>Stale property/cache</td><td>Update <code>&lt;app.version&gt;</code>, run <code>mvn -U compile</code></td></tr>
+<tr><td>Request has expired</td><td>Browser link valid 300 s</td><td>Refresh page or use Maven</td></tr>
+<tr><td>Uppercase owner in URL</td><td>Maven requires lowercase</td><td>Use <code>&lt;owner&gt;</code></td></tr>
 </table>
 
-<p><small>Prepared for Confluence documentation. Source: rc-ohs-test2, December 2026.</small></p>
-
+<p><small>Reusable Confluence documentation template. Source project names intentionally omitted.</small></p>
 </body>
 </html>
