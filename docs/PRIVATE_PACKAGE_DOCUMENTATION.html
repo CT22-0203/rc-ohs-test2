@@ -159,8 +159,17 @@ Published version  → &lt;BASE&gt;-rc.&lt;N&gt;+&lt;hash&gt;</pre>
 <pre># github.properties — gitignored
 github.user=&lt;OWNER&gt;
 github.token=&lt;PUBLISHER_PAT&gt;</pre>
-<pre>ant publish-github</pre>
-<p>Both files default to the <strong>base version</strong> (<code>1.0.0</code>), matching <code>BASE_VERSION</code> in the workflow. CI overwrites them at run time with <code>1.0.0-rc.&lt;N&gt;+&lt;hash&gt;</code>; a local <code>ant publish-github</code> uses whatever is in the files. Bump both <code>build.properties</code> and <code>ivy.xml</code> before a new local version. <code>build.xml</code> reads <code>${version}</code> dynamically and has no hardcoded version.</p>
+<pre># Configurable local release version — no file edits needed
+ant '-Dversion=1.0.1' publish-github
+
+# Uses the default from build.properties (1.0.0)
+ant publish-github</pre>
+<table>
+<tr><th>Where</th><th>Version</th><th>Meaning</th></tr>
+<tr><td>Local <code>ant publish-github</code></td><td><code>-Dversion=...</code> or <code>build.properties</code> default</td><td>Official release, e.g. <code>1.0.0</code>, <code>1.0.1</code></td></tr>
+<tr><td>Remote / GitHub Actions after merge</td><td><code>&lt;BASE&gt;-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}</code></td><td>Release candidate, e.g. <code>1.0.0-rc.12+d3a7e8f</code></td></tr>
+</table>
+<p><code>-Dversion</code> overrides the file value for that run only. <code>build.xml</code> copies <code>ivy.xml</code> to a temporary <code>build/ivy-publish.xml</code> and patches its <code>revision</code> to the same value before <code>ivy:makepom</code>, so the POM version matches the published JAR path. Tracked files are never modified. Quote the argument in PowerShell: <code>ant '-Dversion=1.0.0-rc.0+d3a7e8f' publish-github</code>.</p>
 
 <h2>Setup 8 — Consumer local configuration</h2>
 <h3>8.1 ~/.m2/settings.xml</h3>

@@ -261,15 +261,27 @@ github.token=<PUBLISHER_PAT>
 ```
 
 ```powershell
+# Configurable local release version — no need to edit build.properties or ivy.xml
+ant '-Dversion=1.0.1' publish-github
+
+# Uses the default version from build.properties (1.0.0)
 ant publish-github
 ```
 
-Both files default to the **base version** (`1.0.0`), matching `BASE_VERSION` in the workflow.
-CI overwrites them at run time with `1.0.0-rc.<N>+<hash>`; a local `ant publish-github` uses
-whatever is in the files at that moment. Before publishing a new local version, bump the
-version in **both** `build.properties` (`version=...`) and `ivy.xml` (`revision="..."`).
-`overwrite="true"` is already set, and `build.xml` itself reads `${version}` dynamically — it
-has no hardcoded version to change.
+**Division of responsibility:**
+
+| Where | Version | Meaning |
+|---|---|---|
+| Local `ant publish-github` | `-Dversion=...` or `build.properties` default | Official release, e.g. `1.0.0`, `1.0.1` |
+| Remote / GitHub Actions after merge | `<BASE>-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}` | Release candidate, e.g. `1.0.0-rc.12+d3a7e8f` |
+
+`-Dversion` overrides the file value for that run only. `build.xml` copies `ivy.xml` to a
+temporary `build/ivy-publish.xml` and patches its `revision` to the same value before
+`ivy:makepom`, so the generated POM version always matches the published JAR path — the
+tracked `ivy.xml` and `build.properties` are never modified. Quote the argument in
+PowerShell: `ant '-Dversion=1.0.0-rc.0+d3a7e8f' publish-github`.
+
+`overwrite="true"` is already set, and `build.xml` has no hardcoded version to change.
 
 ---
 

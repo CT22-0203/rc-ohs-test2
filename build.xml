@@ -272,8 +272,14 @@
         <fail unless="github.user" message="Missing github.user. Set GITHUB_ACTOR or pass -Dgithub.user=YOUR_GITHUB_USERNAME"/>
         <fail unless="github.token" message="Missing github.token. Set GITHUB_TOKEN or pass -Dgithub.token=YOUR_GITHUB_TOKEN"/>
         <ivy:settings id="github.settings" file="ivysettings-github.xml"/>
+        <!-- makepom reads the version from ivy.xml. Patch a temporary copy so a local
+             release version passed as -Dversion is reflected in the generated POM too. -->
+        <copy file="ivy.xml" tofile="${build.dir}/ivy-publish.xml" overwrite="true"/>
+        <replaceregexp file="${build.dir}/ivy-publish.xml"
+                       match="revision=&quot;[^&quot;]*&quot;"
+                       replace="revision=&quot;${version}&quot;"/>
         <ivy:makepom settingsRef="github.settings"
-                     ivyfile="ivy.xml"
+                     ivyfile="${build.dir}/ivy-publish.xml"
                      pomfile="${dist.dir}/${artifact.name}-${version}.pom"
                      conf="compile,runtime">
             <mapping conf="compile" scope="compile"/>
