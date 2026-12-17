@@ -5,8 +5,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /**
- * Increments the PATCH component in build.properties and ivy.xml after a local
- * official release, so the next publish-release uses the next version.
+ * After a local official release, records the published version as the RC base
+ * and advances the next release version by one PATCH in build.properties and ivy.xml.
  *
  * Usage: java VersionBumper <published-version>
  */
@@ -20,19 +20,37 @@ public final class VersionBumper {
             throw new IllegalArgumentException("Usage: VersionBumper <published-version>");
         }
 
+        String published = args[0];
         // Ignore any -rc.N+hash suffix if a descriptor was left in RC form.
-        String base = args[0].split("-", 2)[0].split("\\+", 2)[0];
+        String base = published.split("-", 2)[0].split("\\+", 2)[0];
         String[] parts = base.split("\\.");
         if (parts.length != 3) {
-            throw new IllegalArgumentException("Expected MAJOR.MINOR.PATCH, got: " + args[0]);
+            throw new IllegalArgumentException("Expected MAJOR.MINOR.PATCH, got: " + published);
         }
 
         int patch = Integer.parseInt(parts[2]) + 1;
         String next = parts[0] + "." + parts[1] + "." + patch;
 
-        replace("build.properties", "(?m)^version=.*$", "version=" + next);
+        // release.version = the version just published (base for publish-rc).
+        setProperty("release.version", published);
+        // version = the next official release to publish.
+        setProperty("version", next);
         replace("ivy.xml", "revision=\"[^\"]*\"", "revision=\"" + next + "\"");
-        System.out.println("Next release version: " + next);
+
+        System.out.println("Published " + published + "; next release: " + next
+                + "; RC base: " + published);
+    }
+
+    private static void setProperty(String name, String value) throws IOException {
+        Path file = Paths.get("build.properties");
+        String content = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        String regex = "(?m)^" + name.replace(".", "\\.") + "=.*$";
+        if (content.contains(name + "=")) {
+            content = content.replaceAll(regex, name + "=" + value);
+        } else {
+            content = content.trim() + "\n" + name + "=" + value + "\n";
+        }
+        Files.write(file, content.getBytes(StandardCharsets.UTF_8));
     }
 
     private static void replace(String name, String regex, String replacement) throws IOException {

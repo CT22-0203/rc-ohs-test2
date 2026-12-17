@@ -31,9 +31,12 @@ jobs:
       - name: Compute RC version with commit hash
         id: version
         run: |
-          # Base follows the version committed in build.properties. A local
-          # `ant publish-release` bumps it after each official release.
-          BASE_VERSION="$(grep '^version=' build.properties | cut -d= -f2)"
+          # Base is the last official release recorded by `ant publish-release`,
+          # not the bumped next-release version. Fall back to version if absent.
+          BASE_VERSION="$(grep '^release.version=' build.properties | cut -d= -f2)"
+          if [ -z "$BASE_VERSION" ]; then
+            BASE_VERSION="$(grep '^version=' build.properties | cut -d= -f2)"
+          fi
           SHORT_SHA="${GITHUB_SHA::7}"
           VERSION="${BASE_VERSION}-rc.${GITHUB_RUN_NUMBER}+${SHORT_SHA}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"

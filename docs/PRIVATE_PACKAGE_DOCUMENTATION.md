@@ -183,8 +183,8 @@ from `github.user` / `github.token`.
 - Steps: checkout → setup JDK (e.g. 11) → install Ant/Ivy → compute version
   `<BASE>-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}` → apply version to `build.properties`
   and `ivy.xml` → validate `RELEASE_ACTOR` / `RELEASE_TOKEN` → `ant publish-github`.
-- `<BASE>` is read from `build.properties` at run time, so it follows the version left by a
-  local `ant publish-release`. Commit that bump to keep CI in sync.
+- `<BASE>` is read from `release.version` in `build.properties` (the last published official
+  release), so CI follows the release line rather than the bumped next version.
 - The credential-validation step fails early with a clear message if a secret is missing.
 
 ### 4.6 `.gitignore`
@@ -262,22 +262,28 @@ github.user=<OWNER>
 github.token=<PUBLISHER_PAT>
 ```
 
+```properties
+# build.properties — two distinct version roles
+version=<NEXT_RELEASE_VERSION>        # next official release to publish
+release.version=<LAST_RELEASE_VERSION> # base for RC publishes (auto-updated)
+```
+
 `build.xml` exposes **two publish targets** — pick the command that matches the release type:
 
 ```powershell
-# Official release → ${version} from build.properties (default 1.0.0)
+# Official release → ${version} from build.properties
 ant publish-release
 ant '-Dversion=1.0.1' publish-release   # one-off release version
 
-# Release candidate → <base>-rc.<N>+<short-commit-hash>
+# Release candidate → ${release.version}-rc.<N>+<short-commit-hash>
 ant publish-rc
 ant '-Drc.number=9' publish-rc          # choose the RC sequence number locally
 ```
 
 | Target | Version published | Meaning |
 |---|---|---|
-| `publish-release` | `${version}` from `build.properties` | Stable release, e.g. `1.0.0`, `1.0.1` |
-| `publish-rc` | `${version}-rc.${rc.number}+${rc.sha}` | e.g. `1.0.0-rc.7+79e9fff` |
+| `publish-release` | `${version}` (next release) | Stable release, e.g. `1.0.0`, `1.0.1` |
+| `publish-rc` | `${release.version}-rc.${rc.number}+${rc.sha}` | e.g. `1.0.1-rc.0+c95b06d` |
 | `publish-github` | alias of `publish-rc` | Backward-compatible entry point used by CI |
 
 **Division of responsibility:**
@@ -296,12 +302,15 @@ Notes:
 - If `version` already contains `-rc.` (as in CI, where the workflow seds the computed
   version into `build.properties`), `publish-rc` uses it as-is — the suffix is **not**
   appended twice. CI is therefore unaffected.
-- **Auto-bump:** after a successful `publish-release`, PATCH is incremented in both
-  `build.properties` and `ivy.xml`. If `1.0.0` was published, the next `ant publish-release`
-  publishes `1.0.1`. `-Dversion=...` also participates (publishing `1.0.3` bumps to `1.0.4`).
-  The bump is done by `.github/tools/VersionBumper.java`, compiled on demand into
-  `build/tools` by the `bump-release-version` target — no tools live outside `.github/tools`.
-  Commit the bump so the workflow's base version stays in sync.
+- **Two version roles:** `version` is the *next* official release to publish;
+  `release.version` is the *last* official release published and is the base for RC.
+  After a successful `publish-release`, `.github/tools/VersionBumper.java` sets
+  `release.version=<published>` and bumps `version` (and `ivy.xml` revision) by one PATCH.
+  Publishing `1.0.1` therefore leaves `version=1.0.2`, `release.version=1.0.1`, so the next
+  `ant publish-rc` is `1.0.1-rc.N+<hash>` — the base does **not** advance to `1.0.2`.
+  Only the hash (and `rc.number`, if changed) varies between RC publishes.
+  The tool is compiled on demand into `build/tools` by the `bump-release-version` target.
+  No tools live outside `.github/tools`. Commit the result so CI stays in sync.
 - Quote `-D` arguments in PowerShell: `ant '-Dversion=1.0.1' publish-release`.
 - `build.xml` copies `ivy.xml` to `build/ivy-publish.xml` and patches its `revision` to the
   published version before `ivy:makepom`, so the POM version always matches the JAR path.

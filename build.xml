@@ -312,9 +312,14 @@
         <condition property="rc.sha" value="unknown">
             <not><isset property="rc.sha"/></not>
         </condition>
+        <!-- RC base is the last published official release, not the next
+             release version left by the auto-bump. Fall back to version. -->
+        <condition property="rc.base.version" value="${release.version}" else="${version}">
+            <isset property="release.version"/>
+        </condition>
         <!-- In CI the version already contains the suffix; do not add it twice. -->
         <condition property="rc.version" value="${version}"
-                   else="${version}-rc.${rc.number}+${rc.sha}">
+                   else="${rc.base.version}-rc.${rc.number}+${rc.sha}">
             <contains string="${version}" substring="-rc."/>
         </condition>
         <echo>Publishing release candidate: ${rc.version}</echo>
