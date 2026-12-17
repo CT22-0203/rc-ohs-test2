@@ -124,7 +124,7 @@ github.repository=&lt;OWNER&gt;/&lt;PACKAGE_REPO&gt;</pre>
 <h3>4.4 build.xml — publish-github target</h3>
 <p>Reads <code>github.properties</code> locally or <code>GITHUB_ACTOR</code>/<code>GITHUB_TOKEN</code> in CI; runs <code>ivy:makepom</code>, then <code>ivy:publish</code> with <code>resolver="github"</code>, <code>overwrite="true"</code>, <code>publishivy="false"</code>.</p>
 <h3>4.5 publish-package.yml</h3>
-<p>Trigger <code>push</code> to <code>main</code> only, no <code>workflow_dispatch</code>. Steps: checkout → JDK → Ant/Ivy → version <code>&lt;BASE&gt;-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}</code> → apply version → validate secrets → <code>ant publish-github</code>.</p>
+<p>Trigger <code>push</code> to <code>main</code> only, no <code>workflow_dispatch</code>. Steps: checkout → JDK → Ant/Ivy → version <code>&lt;BASE&gt;-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}</code> → apply version → validate secrets → <code>ant publish-github</code>. <code>&lt;BASE&gt;</code> is read from <code>build.properties</code> at run time, so it follows the version left by a local <code>ant publish-release</code>; commit that bump to keep CI in sync.</p>
 <h3>4.6 .gitignore</h3>
 <pre>/github.properties</pre>
 <h3>4.7 Versioning convention (SemVer)</h3>
@@ -184,7 +184,8 @@ ant '-Drc.number=9' publish-rc          # choose RC number locally</pre>
 <li><code>rc.sha</code> is the first 7 chars of <code>git rev-parse HEAD</code>, computed automatically.</li>
 <li>If <code>version</code> already contains <code>-rc.</code> (as in CI), <code>publish-rc</code> uses it as-is — no double suffix. CI is unaffected.</li>
 <li>Quote <code>-D</code> arguments in PowerShell: <code>ant '-Dversion=1.0.1' publish-release</code>.</li>
-<li><code>build.xml</code> copies <code>ivy.xml</code> to <code>build/ivy-publish.xml</code> and patches <code>revision</code> before <code>ivy:makepom</code>, so the POM version always matches the JAR path. Tracked files are never modified.</li>
+<li><strong>Auto-bump:</strong> after a successful <code>publish-release</code>, PATCH is incremented in both <code>build.properties</code> and <code>ivy.xml</code>. Publishing <code>1.0.0</code> makes the next <code>ant publish-release</code> publish <code>1.0.1</code>; <code>-Dversion=1.0.3</code> bumps to <code>1.0.4</code>. Done by <code>.github/tools/VersionBumper.java</code>, compiled on demand into <code>build/tools</code> by <code>bump-release-version</code> — no tools outside <code>.github/tools</code>. Commit the bump so CI stays in sync.</li>
+<li><code>build.xml</code> copies <code>ivy.xml</code> to <code>build/ivy-publish.xml</code> and patches <code>revision</code> before <code>ivy:makepom</code>, so the POM version always matches the JAR path. <code>publish-rc</code> does not modify tracked files; <code>publish-release</code> intentionally does (the bump).</li>
 <li>A version can only be uploaded <strong>once</strong> to GitHub Packages. Re-publishing an existing version fails with HTTP <code>409</code>; bump <code>version</code> or <code>rc.number</code>.</li>
 </ul>
 

@@ -271,10 +271,22 @@
     <!-- =================================================================== -->
 
     <!-- Official release: uses ${version} from build.properties (default 1.0.0).
-         Override for a one-off release with ant '-Dversion=1.0.1' publish-release. -->
+         Override for a one-off release with ant '-Dversion=1.0.1' publish-release.
+         After a successful publish, PATCH is incremented in both local descriptors. -->
     <target name="publish-release" depends="build-jar"
             description="Publish OFFICIAL RELEASE to GitHub Packages">
         <publish-to-github pubversion="${version}"/>
+        <antcall target="bump-release-version"/>
+    </target>
+
+    <target name="bump-release-version"
+            description="Increment PATCH in build.properties and ivy.xml after a release">
+        <mkdir dir="${build.dir}/tools"/>
+        <javac srcdir=".github/tools" destdir="${build.dir}/tools"
+               includes="VersionBumper.java" includeantruntime="false"/>
+        <java classname="VersionBumper" classpath="${build.dir}/tools" dir="${basedir}" fork="true">
+            <arg value="${version}"/>
+        </java>
     </target>
 
     <!-- Release candidate: <base>-rc.<N>+<short-commit-hash> -->

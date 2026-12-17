@@ -183,6 +183,8 @@ from `github.user` / `github.token`.
 - Steps: checkout → setup JDK (e.g. 11) → install Ant/Ivy → compute version
   `<BASE>-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}` → apply version to `build.properties`
   and `ivy.xml` → validate `RELEASE_ACTOR` / `RELEASE_TOKEN` → `ant publish-github`.
+- `<BASE>` is read from `build.properties` at run time, so it follows the version left by a
+  local `ant publish-release`. Commit that bump to keep CI in sync.
 - The credential-validation step fails early with a clear message if a secret is missing.
 
 ### 4.6 `.gitignore`
@@ -294,10 +296,16 @@ Notes:
 - If `version` already contains `-rc.` (as in CI, where the workflow seds the computed
   version into `build.properties`), `publish-rc` uses it as-is — the suffix is **not**
   appended twice. CI is therefore unaffected.
+- **Auto-bump:** after a successful `publish-release`, PATCH is incremented in both
+  `build.properties` and `ivy.xml`. If `1.0.0` was published, the next `ant publish-release`
+  publishes `1.0.1`. `-Dversion=...` also participates (publishing `1.0.3` bumps to `1.0.4`).
+  The bump is done by `.github/tools/VersionBumper.java`, compiled on demand into
+  `build/tools` by the `bump-release-version` target — no tools live outside `.github/tools`.
+  Commit the bump so the workflow's base version stays in sync.
 - Quote `-D` arguments in PowerShell: `ant '-Dversion=1.0.1' publish-release`.
 - `build.xml` copies `ivy.xml` to `build/ivy-publish.xml` and patches its `revision` to the
-  selected version before `ivy:makepom`, so the POM version always matches the JAR path.
-  Tracked files are never modified.
+  published version before `ivy:makepom`, so the POM version always matches the JAR path.
+  `publish-rc` does not modify tracked files; `publish-release` intentionally does (the bump).
 - A version can only be uploaded **once** to GitHub Packages. Re-running a publish for an
   existing version fails with HTTP `409`; bump `version` or `rc.number` for a new publish.
 
