@@ -183,6 +183,8 @@ from `github.user` / `github.token`.
 - Steps: checkout → setup JDK (e.g. 11) → install Ant/Ivy → compute version
   `<BASE>-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}` → apply version to `build.properties`
   and `ivy.xml` → validate `RELEASE_ACTOR` / `RELEASE_TOKEN` → `ant publish-github`.
+- `<BASE>` is read from `release.version` in `build.properties` (the last published official
+  release), so CI follows the release line rather than the bumped next version.
 - The credential-validation step fails early with a clear message if a secret is missing.
 
 ### 4.6 `.gitignore`
@@ -260,16 +262,61 @@ github.user=<OWNER>
 github.token=<PUBLISHER_PAT>
 ```
 
-```powershell
-ant publish-github
+```properties
+# build.properties — two distinct version roles
+version=<NEXT_RELEASE_VERSION>        # next official release to publish
+release.version=<LAST_RELEASE_VERSION> # base for RC publishes (auto-updated)
 ```
 
-Both files default to the **base version** (`1.0.0`), matching `BASE_VERSION` in the workflow.
-CI overwrites them at run time with `1.0.0-rc.<N>+<hash>`; a local `ant publish-github` uses
-whatever is in the files at that moment. Before publishing a new local version, bump the
-version in **both** `build.properties` (`version=...`) and `ivy.xml` (`revision="..."`).
-`overwrite="true"` is already set, and `build.xml` itself reads `${version}` dynamically — it
-has no hardcoded version to change.
+`build.xml` exposes **two publish targets** — pick the command that matches the release type:
+
+```powershell
+# Official release → ${version} from build.properties
+ant publish-release
+ant '-Dversion=1.0.1' publish-release   # one-off release version
+
+# Release candidate → ${release.version}-rc.<N>+<short-commit-hash>
+ant publish-rc
+ant '-Drc.number=9' publish-rc          # choose the RC sequence number locally
+```
+
+| Target | Version published | Meaning |
+|---|---|---|
+| `publish-release` | `${version}` (next release) | Stable release, e.g. `1.0.0`, `1.0.1` |
+| `publish-rc` | `${release.version}-rc.${rc.number}+${rc.sha}` | e.g. `1.0.1-rc.0+c95b06d` |
+| `publish-github` | alias of `publish-rc` | Backward-compatible entry point used by CI |
+
+**Division of responsibility:**
+
+| Where | Command | Meaning |
+|---|---|---|
+| Local — official release | `ant publish-release` | Stable release, developer picks the version |
+| Local — release candidate | `ant publish-rc` | RC with automatic short commit hash |
+| Remote / GitHub Actions after merge | `ant publish-github` (alias of `publish-rc`) | `<BASE>-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}` |
+
+Notes:
+
+- `rc.number` defaults to `0` locally; override with `-Drc.number=N`. In CI it reads
+  `GITHUB_RUN_NUMBER` from the environment.
+- `rc.sha` is the first 7 characters of `git rev-parse HEAD`, computed automatically.
+- If `version` already contains `-rc.` (as in CI, where the workflow seds the computed
+  version into `build.properties`), `publish-rc` uses it as-is — the suffix is **not**
+  appended twice. CI is therefore unaffected.
+- **Two version roles:** `version` is the *next* official release to publish;
+  `release.version` is the *last* official release published and is the base for RC.
+  After a successful `publish-release`, `.github/tools/VersionBumper.java` sets
+  `release.version=<published>` and bumps `version` (and `ivy.xml` revision) by one PATCH.
+  Publishing `1.0.1` therefore leaves `version=1.0.2`, `release.version=1.0.1`, so the next
+  `ant publish-rc` is `1.0.1-rc.N+<hash>` — the base does **not** advance to `1.0.2`.
+  Only the hash (and `rc.number`, if changed) varies between RC publishes.
+  The tool is compiled on demand into `build/tools` by the `bump-release-version` target.
+  No tools live outside `.github/tools`. Commit the result so CI stays in sync.
+- Quote `-D` arguments in PowerShell: `ant '-Dversion=1.0.1' publish-release`.
+- `build.xml` copies `ivy.xml` to `build/ivy-publish.xml` and patches its `revision` to the
+  published version before `ivy:makepom`, so the POM version always matches the JAR path.
+  `publish-rc` does not modify tracked files; `publish-release` intentionally does (the bump).
+- A version can only be uploaded **once** to GitHub Packages. Re-running a publish for an
+  existing version fails with HTTP `409`; bump `version` or `rc.number` for a new publish.
 
 ---
 
