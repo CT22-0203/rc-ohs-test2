@@ -264,8 +264,12 @@ github.token=<PUBLISHER_PAT>
 ant publish-github
 ```
 
-Before publishing a new local version, bump the version in **both** `build.properties`
-(`version=...`) and `ivy.xml` (`revision="..."`). `overwrite="true"` is already set.
+Both files default to the **base version** (`1.0.0`), matching `BASE_VERSION` in the workflow.
+CI overwrites them at run time with `1.0.0-rc.<N>+<hash>`; a local `ant publish-github` uses
+whatever is in the files at that moment. Before publishing a new local version, bump the
+version in **both** `build.properties` (`version=...`) and `ivy.xml` (`revision="..."`).
+`overwrite="true"` is already set, and `build.xml` itself reads `${version}` dynamically — it
+has no hardcoded version to change.
 
 ---
 
