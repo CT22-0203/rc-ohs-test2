@@ -262,26 +262,30 @@
     </target>
 
     <!-- =================================================================== -->
-    <!-- PUBLISH VERSION SELECTOR                                             -->
-    <!-- Comment / uncomment exactly ONE publish-github target below.         -->
-    <!-- CI is unaffected: it seds build.properties with its computed RC      -->
-    <!-- version, and compute-rc-version detects an existing -rc. suffix.     -->
+    <!-- PUBLISH TARGETS - choose the command that matches the release type  -->
+    <!--   ant publish-release  -> official release (from build.properties)  -->
+    <!--   ant publish-rc       -> release candidate: <base>-rc.<N>+<hash>  -->
+    <!-- CI uses publish-github (an alias of publish-rc) and seds the        -->
+    <!-- computed RC version into build.properties; compute-rc-version       -->
+    <!-- detects an existing -rc. suffix so it is never appended twice.     -->
     <!-- =================================================================== -->
 
-    <!-- OPTION A - Official release (uses version from build.properties,
-         e.g. 1.0.0; override with ant '-Dversion=1.0.1' publish-github) -->
-    <!--
-    <target name="publish-github" depends="build-jar"
+    <!-- Official release: uses ${version} from build.properties (default 1.0.0).
+         Override for a one-off release with ant '-Dversion=1.0.1' publish-release. -->
+    <target name="publish-release" depends="build-jar"
             description="Publish OFFICIAL RELEASE to GitHub Packages">
         <publish-to-github pubversion="${version}"/>
     </target>
-    -->
 
-    <!-- OPTION B - Release candidate: <base>-rc.<N>+<short-commit-hash> -->
-    <target name="publish-github" depends="compute-rc-version, build-jar"
+    <!-- Release candidate: <base>-rc.<N>+<short-commit-hash> -->
+    <target name="publish-rc" depends="compute-rc-version, build-jar"
             description="Publish RELEASE CANDIDATE to GitHub Packages">
         <publish-to-github pubversion="${rc.version}"/>
     </target>
+
+    <!-- Backward-compatible entry point used by .github/workflows/publish-package.yml -->
+    <target name="publish-github" depends="publish-rc"
+            description="Publish to GitHub Packages (release candidate)"/>
 
     <target name="compute-rc-version">
         <!-- N: CI run number in Actions; locally 0 (override with -Drc.number=N) -->

@@ -260,40 +260,31 @@ github.user=<OWNER>
 github.token=<PUBLISHER_PAT>
 ```
 
-`build.xml` contains a **PUBLISH VERSION SELECTOR** with two `publish-github` targets.
-Exactly one is active; comment/uncomment to choose:
-
-```xml
-<!-- OPTION A - Official release -->
-<!--
-<target name="publish-github" depends="build-jar"
-        description="Publish OFFICIAL RELEASE to GitHub Packages">
-    <publish-to-github pubversion="${version}"/>
-</target>
--->
-
-<!-- OPTION B - Release candidate: <base>-rc.<N>+<short-commit-hash> -->
-<target name="publish-github" depends="compute-rc-version, build-jar"
-        description="Publish RELEASE CANDIDATE to GitHub Packages">
-    <publish-to-github pubversion="${rc.version}"/>
-</target>
-```
+`build.xml` exposes **two publish targets** — pick the command that matches the release type:
 
 ```powershell
-ant publish-github
+# Official release → ${version} from build.properties (default 1.0.0)
+ant publish-release
+ant '-Dversion=1.0.1' publish-release   # one-off release version
+
+# Release candidate → <base>-rc.<N>+<short-commit-hash>
+ant publish-rc
+ant '-Drc.number=9' publish-rc          # choose the RC sequence number locally
 ```
 
-| Active option | Version published | Meaning |
+| Target | Version published | Meaning |
 |---|---|---|
-| A — Official release | `${version}` from `build.properties` (default `1.0.0`) | Stable release, e.g. `1.0.0`, `1.0.1` |
-| B — Release candidate | `${version}-rc.${rc.number}+${rc.sha}` | e.g. `1.0.0-rc.0+a6de8cb` |
+| `publish-release` | `${version}` from `build.properties` | Stable release, e.g. `1.0.0`, `1.0.1` |
+| `publish-rc` | `${version}-rc.${rc.number}+${rc.sha}` | e.g. `1.0.0-rc.7+79e9fff` |
+| `publish-github` | alias of `publish-rc` | Backward-compatible entry point used by CI |
 
 **Division of responsibility:**
 
-| Where | Version | Meaning |
+| Where | Command | Meaning |
 |---|---|---|
-| Local `ant publish-github` | Selected by the comment/uncomment toggle | Official release **or** RC — developer's choice |
-| Remote / GitHub Actions after merge | `<BASE>-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}` | Release candidate, e.g. `1.0.0-rc.12+d3a7e8f` |
+| Local — official release | `ant publish-release` | Stable release, developer picks the version |
+| Local — release candidate | `ant publish-rc` | RC with automatic short commit hash |
+| Remote / GitHub Actions after merge | `ant publish-github` (alias of `publish-rc`) | `<BASE>-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}` |
 
 Notes:
 
@@ -301,13 +292,14 @@ Notes:
   `GITHUB_RUN_NUMBER` from the environment.
 - `rc.sha` is the first 7 characters of `git rev-parse HEAD`, computed automatically.
 - If `version` already contains `-rc.` (as in CI, where the workflow seds the computed
-  version into `build.properties`), the selector uses it as-is — the suffix is **not**
-  appended twice. CI is therefore unaffected by whichever option is active.
-- `-Dversion=...` still overrides `version` for that run (release option). Quote it in
-  PowerShell: `ant '-Dversion=1.0.1' publish-github`.
+  version into `build.properties`), `publish-rc` uses it as-is — the suffix is **not**
+  appended twice. CI is therefore unaffected.
+- Quote `-D` arguments in PowerShell: `ant '-Dversion=1.0.1' publish-release`.
 - `build.xml` copies `ivy.xml` to `build/ivy-publish.xml` and patches its `revision` to the
   selected version before `ivy:makepom`, so the POM version always matches the JAR path.
-  Tracked files are never modified. `overwrite="true"` is already set.
+  Tracked files are never modified.
+- A version can only be uploaded **once** to GitHub Packages. Re-running a publish for an
+  existing version fails with HTTP `409`; bump `version` or `rc.number` for a new publish.
 
 ---
 
