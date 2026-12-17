@@ -181,7 +181,7 @@ from `github.user` / `github.token`.
 
 - Trigger: `push` to `main` only. **No `workflow_dispatch`.**
 - Steps: checkout → setup JDK (e.g. 11) → install Ant/Ivy → compute version
-  `<BASE>-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}` → apply version to `build.properties`
+  `<BASE>-rc.<N>+${GITHUB_SHA::7}` (N resolved from published versions) → apply version to `build.properties`
   and `ivy.xml` → validate `RELEASE_ACTOR` / `RELEASE_TOKEN` → `ant publish-github`.
 - `<BASE>` is read from `release.version` in `build.properties` (the last published official
   release), so CI follows the release line rather than the bumped next version.
@@ -207,7 +207,7 @@ example: 1.0.0-rc.9+3990d3e
 | Part | Meaning |
 |---|---|
 | `1.0.0` | Base version. Bump PATCH only when cutting a real release (`1.0.1`, `1.0.2`, ...). |
-| `-rc.<N>` | Pre-release sequence, taken from `GITHUB_RUN_NUMBER`. Affects precedence. |
+| `-rc.<N>` | Pre-release sequence: highest published `rc.N` for the base, plus 1. Affects precedence. |
 | `+<hash>` | Build metadata: the short commit SHA. Ignored for precedence; identifies the exact build. |
 
 SemVer rules:
@@ -276,14 +276,14 @@ ant publish-release
 ant '-Dversion=1.0.1' publish-release   # one-off release version
 
 # Release candidate → ${release.version}-rc.<N>+<short-commit-hash>
-ant publish-rc
-ant '-Drc.number=9' publish-rc          # choose the RC sequence number locally
+ant publish-rc                          # N = highest published rc.N + 1
+ant '-Drc.number=9' publish-rc          # optional manual override
 ```
 
 | Target | Version published | Meaning |
 |---|---|---|
 | `publish-release` | `${version}` (next release) | Stable release, e.g. `1.0.0`, `1.0.1` |
-| `publish-rc` | `${release.version}-rc.${rc.number}+${rc.sha}` | e.g. `1.0.1-rc.0+c95b06d` |
+| `publish-rc` | `${release.version}-rc.${rc.number}+${rc.sha}` | e.g. `1.0.1-rc.14+c653781` |
 | `publish-github` | alias of `publish-rc` | Backward-compatible entry point used by CI |
 
 **Division of responsibility:**
@@ -292,13 +292,18 @@ ant '-Drc.number=9' publish-rc          # choose the RC sequence number locally
 |---|---|---|
 | Local — official release | `ant publish-release` | Stable release, developer picks the version |
 | Local — release candidate | `ant publish-rc` | RC with automatic short commit hash |
-| Remote / GitHub Actions after merge | `ant publish-github` (alias of `publish-rc`) | `<BASE>-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}` |
+| Remote / GitHub Actions after merge | `ant publish-github` (alias of `publish-rc`) | `<BASE>-rc.<N>+<short-sha from merge commit>` |
 
 Notes:
 
-- `rc.number` defaults to `0` locally; override with `-Drc.number=N`. In CI it reads
-  `GITHUB_RUN_NUMBER` from the environment.
-- `rc.sha` is the first 7 characters of `git rev-parse HEAD`, computed automatically.
+- `rc.number` is resolved automatically by `.github/tools/RcNumberResolver.java`: it queries
+  GitHub Packages for the highest published `rc.N` of the base and adds 1. So a local publish
+  follows the CI automation (`rc.13` → local `rc.14`) instead of resetting to `0`. The same
+  tool runs in CI. Override manually with `-Drc.number=N`.
+- `rc.sha` is the first 7 characters of `git rev-parse HEAD` locally, or of the merge commit
+  in CI (`GITHUB_SHA::7`).
+- Credentials for the resolver: `github.user` / `github.token` from `github.properties`
+  locally, or `GITHUB_ACTOR` / `GITHUB_TOKEN` env vars in CI.
 - If `version` already contains `-rc.` (as in CI, where the workflow seds the computed
   version into `build.properties`), `publish-rc` uses it as-is — the suffix is **not**
   appended twice. CI is therefore unaffected.
@@ -308,15 +313,15 @@ Notes:
   `release.version=<published>` and bumps `version` (and `ivy.xml` revision) by one PATCH.
   Publishing `1.0.1` therefore leaves `version=1.0.2`, `release.version=1.0.1`, so the next
   `ant publish-rc` is `1.0.1-rc.N+<hash>` — the base does **not** advance to `1.0.2`.
-  Only the hash (and `rc.number`, if changed) varies between RC publishes.
-  The tool is compiled on demand into `build/tools` by the `bump-release-version` target.
-  No tools live outside `.github/tools`. Commit the result so CI stays in sync.
+  Both `rc.N` and the hash advance on every RC publish, so local and CI never reuse a version.
+  Both tools are compiled on demand into `build/tools` by the `compile-tools` target.
+  No tools live outside `.github/tools`. Commit release-version bumps so CI stays in sync.
 - Quote `-D` arguments in PowerShell: `ant '-Dversion=1.0.1' publish-release`.
 - `build.xml` copies `ivy.xml` to `build/ivy-publish.xml` and patches its `revision` to the
   published version before `ivy:makepom`, so the POM version always matches the JAR path.
   `publish-rc` does not modify tracked files; `publish-release` intentionally does (the bump).
-- A version can only be uploaded **once** to GitHub Packages. Re-running a publish for an
-  existing version fails with HTTP `409`; bump `version` or `rc.number` for a new publish.
+- A version can only be uploaded **once** to GitHub Packages. Re-running the same publish
+  fails with HTTP `409`; the resolver normally prevents this by choosing the next `rc.N`.
 
 ---
 

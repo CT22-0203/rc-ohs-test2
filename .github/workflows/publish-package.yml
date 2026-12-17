@@ -30,6 +30,9 @@ jobs:
 
       - name: Compute RC version with commit hash
         id: version
+        env:
+          GITHUB_ACTOR: ${{ secrets.RELEASE_ACTOR }}
+          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           # Base is the last official release recorded by `ant publish-release`,
           # not the bumped next-release version. Fall back to version if absent.
@@ -37,8 +40,14 @@ jobs:
           if [ -z "$BASE_VERSION" ]; then
             BASE_VERSION="$(grep '^version=' build.properties | cut -d= -f2)"
           fi
+          # Next RC number follows whatever is already published (local or CI).
+          mkdir -p build/tools
+          javac -d build/tools .github/tools/RcNumberResolver.java
+          GROUP="$(grep '^artifact.group=' build.properties | cut -d= -f2)"
+          ARTIFACT="$(grep '^artifact.name=' build.properties | cut -d= -f2)"
+          RC_NUMBER="$(java -cp build/tools RcNumberResolver "$BASE_VERSION" "$GROUP.$ARTIFACT")"
           SHORT_SHA="${GITHUB_SHA::7}"
-          VERSION="${BASE_VERSION}-rc.${GITHUB_RUN_NUMBER}+${SHORT_SHA}"
+          VERSION="${BASE_VERSION}-rc.${RC_NUMBER}+${SHORT_SHA}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Publishing version: $VERSION"
 
