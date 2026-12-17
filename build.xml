@@ -4,6 +4,7 @@
          xmlns:ivy="antlib:org.apache.ivy.ant">
 
     <property file="build.properties"/>
+    <property environment="env"/>
     <!-- Local GitHub credentials; ignored in GitHub Actions when secrets are used. -->
     <property file="github.properties"/>
     <!--    Build properties-->
@@ -260,40 +261,88 @@
         <echo>Published ${artifact.group}:${artifact.name}:${version} to ${m2.dir}</echo>
     </target>
 
+    <!-- =================================================================== -->
+    <!-- PUBLISH VERSION SELECTOR                                             -->
+    <!-- Comment / uncomment exactly ONE publish-github target below.         -->
+    <!-- CI is unaffected: it seds build.properties with its computed RC      -->
+    <!-- version, and compute-rc-version detects an existing -rc. suffix.     -->
+    <!-- =================================================================== -->
+
+    <!-- OPTION A - Official release (uses version from build.properties,
+         e.g. 1.0.0; override with ant '-Dversion=1.0.1' publish-github) -->
+    <!--
     <target name="publish-github" depends="build-jar"
-            description="Publishes the built artifact to GitHub Packages (private remote repository)">
-        <property environment="env"/>
-        <condition property="github.user" value="${env.GITHUB_ACTOR}">
-            <isset property="env.GITHUB_ACTOR"/>
-        </condition>
-        <condition property="github.token" value="${env.GITHUB_TOKEN}">
-            <isset property="env.GITHUB_TOKEN"/>
-        </condition>
-        <fail unless="github.user" message="Missing github.user. Set GITHUB_ACTOR or pass -Dgithub.user=YOUR_GITHUB_USERNAME"/>
-        <fail unless="github.token" message="Missing github.token. Set GITHUB_TOKEN or pass -Dgithub.token=YOUR_GITHUB_TOKEN"/>
-        <ivy:settings id="github.settings" file="ivysettings-github.xml"/>
-        <!-- makepom reads the version from ivy.xml. Patch a temporary copy so a local
-             release version passed as -Dversion is reflected in the generated POM too. -->
-        <copy file="ivy.xml" tofile="${build.dir}/ivy-publish.xml" overwrite="true"/>
-        <replaceregexp file="${build.dir}/ivy-publish.xml"
-                       match="revision=&quot;[^&quot;]*&quot;"
-                       replace="revision=&quot;${version}&quot;"/>
-        <ivy:makepom settingsRef="github.settings"
-                     ivyfile="${build.dir}/ivy-publish.xml"
-                     pomfile="${dist.dir}/${artifact.name}-${version}.pom"
-                     conf="compile,runtime">
-            <mapping conf="compile" scope="compile"/>
-            <mapping conf="runtime" scope="runtime"/>
-        </ivy:makepom>
-        <ivy:publish settingsRef="github.settings"
-                     resolver="github"
-                     pubrevision="${version}"
-                     overwrite="true"
-                     publishivy="false"
-                     forcedeliver="true">
-            <artifacts pattern="${dist.dir}/[artifact]-[revision].[ext]"/>
-        </ivy:publish>
-        <echo>Published ${artifact.group}:${artifact.name}:${version} to GitHub Packages (${github.repository})</echo>
+            description="Publish OFFICIAL RELEASE to GitHub Packages">
+        <publish-to-github pubversion="${version}"/>
     </target>
+    -->
+
+    <!-- OPTION B - Release candidate: <base>-rc.<N>+<short-commit-hash> -->
+    <target name="publish-github" depends="compute-rc-version, build-jar"
+            description="Publish RELEASE CANDIDATE to GitHub Packages">
+        <publish-to-github pubversion="${rc.version}"/>
+    </target>
+
+    <target name="compute-rc-version">
+        <!-- N: CI run number in Actions; locally 0 (override with -Drc.number=N) -->
+        <condition property="rc.number" value="${env.GITHUB_RUN_NUMBER}" else="0">
+            <isset property="env.GITHUB_RUN_NUMBER"/>
+        </condition>
+        <exec executable="git" outputproperty="rc.sha" failifexecutionfails="false">
+            <arg value="rev-parse"/>
+            <arg value="--short=7"/>
+            <arg value="HEAD"/>
+        </exec>
+        <condition property="rc.sha" value="unknown">
+            <not><isset property="rc.sha"/></not>
+        </condition>
+        <!-- In CI the version already contains the suffix; do not add it twice. -->
+        <condition property="rc.version" value="${version}"
+                   else="${version}-rc.${rc.number}+${rc.sha}">
+            <contains string="${version}" substring="-rc."/>
+        </condition>
+        <echo>Publishing release candidate: ${rc.version}</echo>
+    </target>
+
+    <macrodef name="publish-to-github">
+        <attribute name="pubversion"/>
+        <sequential>
+            <condition property="github.user" value="${env.GITHUB_ACTOR}">
+                <isset property="env.GITHUB_ACTOR"/>
+            </condition>
+            <condition property="github.token" value="${env.GITHUB_TOKEN}">
+                <isset property="env.GITHUB_TOKEN"/>
+            </condition>
+            <fail unless="github.user" message="Missing github.user. Set GITHUB_ACTOR or pass -Dgithub.user=YOUR_GITHUB_USERNAME"/>
+            <fail unless="github.token" message="Missing github.token. Set GITHUB_TOKEN or pass -Dgithub.token=YOUR_GITHUB_TOKEN"/>
+            <ivy:settings id="github.settings" file="ivysettings-github.xml"/>
+            <!-- makepom reads the version from ivy.xml. Patch a temporary copy so the
+                 generated POM version always matches the published artifact path. -->
+            <copy file="ivy.xml" tofile="${build.dir}/ivy-publish.xml" overwrite="true"/>
+            <replaceregexp file="${build.dir}/ivy-publish.xml"
+                           match="revision=&quot;[^&quot;]*&quot;"
+                           replace="revision=&quot;@{pubversion}&quot;"/>
+            <ivy:makepom settingsRef="github.settings"
+                         ivyfile="${build.dir}/ivy-publish.xml"
+                         pomfile="${dist.dir}/${artifact.name}-@{pubversion}.pom"
+                         conf="compile,runtime">
+                <mapping conf="compile" scope="compile"/>
+                <mapping conf="runtime" scope="runtime"/>
+            </ivy:makepom>
+            <!-- build-jar names the JAR with ${version}; match it to the published version. -->
+            <copy file="${dist.dir}/${artifact.name}-${version}.jar"
+                  tofile="${dist.dir}/${artifact.name}-@{pubversion}.jar"
+                  overwrite="true"/>
+            <ivy:publish settingsRef="github.settings"
+                         resolver="github"
+                         pubrevision="@{pubversion}"
+                         overwrite="true"
+                         publishivy="false"
+                         forcedeliver="true">
+                <artifacts pattern="${dist.dir}/[artifact]-[revision].[ext]"/>
+            </ivy:publish>
+            <echo>Published ${artifact.group}:${artifact.name}:@{pubversion} to GitHub Packages (${github.repository})</echo>
+        </sequential>
+    </macrodef>
 
 </project>

@@ -159,17 +159,36 @@ Published version  → &lt;BASE&gt;-rc.&lt;N&gt;+&lt;hash&gt;</pre>
 <pre># github.properties — gitignored
 github.user=&lt;OWNER&gt;
 github.token=&lt;PUBLISHER_PAT&gt;</pre>
-<pre># Configurable local release version — no file edits needed
-ant '-Dversion=1.0.1' publish-github
+<p><code>build.xml</code> has a <strong>PUBLISH VERSION SELECTOR</strong> with two <code>publish-github</code> targets. Exactly one is active — comment/uncomment to choose:</p>
+<pre>&lt;!-- OPTION A - Official release (commented) --&gt;
+&lt;!--
+&lt;target name="publish-github" depends="build-jar"&gt;
+    &lt;publish-to-github pubversion="${version}"/&gt;
+&lt;/target&gt;
+--&gt;
 
-# Uses the default from build.properties (1.0.0)
-ant publish-github</pre>
+&lt;!-- OPTION B - Release candidate (active) --&gt;
+&lt;target name="publish-github" depends="compute-rc-version, build-jar"&gt;
+    &lt;publish-to-github pubversion="${rc.version}"/&gt;
+&lt;/target&gt;</pre>
+<pre>ant publish-github</pre>
+<table>
+<tr><th>Active option</th><th>Version published</th><th>Meaning</th></tr>
+<tr><td>A — Official release</td><td><code>${version}</code> from <code>build.properties</code> (default <code>1.0.0</code>)</td><td>Stable release, e.g. <code>1.0.0</code>, <code>1.0.1</code></td></tr>
+<tr><td>B — Release candidate</td><td><code>${version}-rc.${rc.number}+${rc.sha}</code></td><td>e.g. <code>1.0.0-rc.0+a6de8cb</code></td></tr>
+</table>
 <table>
 <tr><th>Where</th><th>Version</th><th>Meaning</th></tr>
-<tr><td>Local <code>ant publish-github</code></td><td><code>-Dversion=...</code> or <code>build.properties</code> default</td><td>Official release, e.g. <code>1.0.0</code>, <code>1.0.1</code></td></tr>
+<tr><td>Local <code>ant publish-github</code></td><td>Selected by the comment/uncomment toggle</td><td>Official release or RC — developer's choice</td></tr>
 <tr><td>Remote / GitHub Actions after merge</td><td><code>&lt;BASE&gt;-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}</code></td><td>Release candidate, e.g. <code>1.0.0-rc.12+d3a7e8f</code></td></tr>
 </table>
-<p><code>-Dversion</code> overrides the file value for that run only. <code>build.xml</code> copies <code>ivy.xml</code> to a temporary <code>build/ivy-publish.xml</code> and patches its <code>revision</code> to the same value before <code>ivy:makepom</code>, so the POM version matches the published JAR path. Tracked files are never modified. Quote the argument in PowerShell: <code>ant '-Dversion=1.0.0-rc.0+d3a7e8f' publish-github</code>.</p>
+<ul>
+<li><code>rc.number</code> defaults to <code>0</code> locally; override with <code>-Drc.number=N</code>. In CI it reads <code>GITHUB_RUN_NUMBER</code>.</li>
+<li><code>rc.sha</code> is the first 7 chars of <code>git rev-parse HEAD</code>, computed automatically.</li>
+<li>If <code>version</code> already contains <code>-rc.</code> (as in CI), the selector uses it as-is — no double suffix. CI is unaffected by the active option.</li>
+<li><code>-Dversion=...</code> still overrides <code>version</code> for that run (release option). Quote it in PowerShell: <code>ant '-Dversion=1.0.1' publish-github</code>.</li>
+<li><code>build.xml</code> copies <code>ivy.xml</code> to <code>build/ivy-publish.xml</code> and patches <code>revision</code> before <code>ivy:makepom</code>, so the POM version always matches the JAR path. Tracked files are never modified; <code>overwrite="true"</code> is already set.</li>
+</ul>
 
 <h2>Setup 8 — Consumer local configuration</h2>
 <h3>8.1 ~/.m2/settings.xml</h3>

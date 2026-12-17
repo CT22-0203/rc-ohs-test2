@@ -260,28 +260,54 @@ github.user=<OWNER>
 github.token=<PUBLISHER_PAT>
 ```
 
-```powershell
-# Configurable local release version — no need to edit build.properties or ivy.xml
-ant '-Dversion=1.0.1' publish-github
+`build.xml` contains a **PUBLISH VERSION SELECTOR** with two `publish-github` targets.
+Exactly one is active; comment/uncomment to choose:
 
-# Uses the default version from build.properties (1.0.0)
+```xml
+<!-- OPTION A - Official release -->
+<!--
+<target name="publish-github" depends="build-jar"
+        description="Publish OFFICIAL RELEASE to GitHub Packages">
+    <publish-to-github pubversion="${version}"/>
+</target>
+-->
+
+<!-- OPTION B - Release candidate: <base>-rc.<N>+<short-commit-hash> -->
+<target name="publish-github" depends="compute-rc-version, build-jar"
+        description="Publish RELEASE CANDIDATE to GitHub Packages">
+    <publish-to-github pubversion="${rc.version}"/>
+</target>
+```
+
+```powershell
 ant publish-github
 ```
+
+| Active option | Version published | Meaning |
+|---|---|---|
+| A — Official release | `${version}` from `build.properties` (default `1.0.0`) | Stable release, e.g. `1.0.0`, `1.0.1` |
+| B — Release candidate | `${version}-rc.${rc.number}+${rc.sha}` | e.g. `1.0.0-rc.0+a6de8cb` |
 
 **Division of responsibility:**
 
 | Where | Version | Meaning |
 |---|---|---|
-| Local `ant publish-github` | `-Dversion=...` or `build.properties` default | Official release, e.g. `1.0.0`, `1.0.1` |
+| Local `ant publish-github` | Selected by the comment/uncomment toggle | Official release **or** RC — developer's choice |
 | Remote / GitHub Actions after merge | `<BASE>-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}` | Release candidate, e.g. `1.0.0-rc.12+d3a7e8f` |
 
-`-Dversion` overrides the file value for that run only. `build.xml` copies `ivy.xml` to a
-temporary `build/ivy-publish.xml` and patches its `revision` to the same value before
-`ivy:makepom`, so the generated POM version always matches the published JAR path — the
-tracked `ivy.xml` and `build.properties` are never modified. Quote the argument in
-PowerShell: `ant '-Dversion=1.0.0-rc.0+d3a7e8f' publish-github`.
+Notes:
 
-`overwrite="true"` is already set, and `build.xml` has no hardcoded version to change.
+- `rc.number` defaults to `0` locally; override with `-Drc.number=N`. In CI it reads
+  `GITHUB_RUN_NUMBER` from the environment.
+- `rc.sha` is the first 7 characters of `git rev-parse HEAD`, computed automatically.
+- If `version` already contains `-rc.` (as in CI, where the workflow seds the computed
+  version into `build.properties`), the selector uses it as-is — the suffix is **not**
+  appended twice. CI is therefore unaffected by whichever option is active.
+- `-Dversion=...` still overrides `version` for that run (release option). Quote it in
+  PowerShell: `ant '-Dversion=1.0.1' publish-github`.
+- `build.xml` copies `ivy.xml` to `build/ivy-publish.xml` and patches its `revision` to the
+  selected version before `ivy:makepom`, so the POM version always matches the JAR path.
+  Tracked files are never modified. `overwrite="true"` is already set.
 
 ---
 
