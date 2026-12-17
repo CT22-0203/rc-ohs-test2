@@ -31,7 +31,7 @@ Replace every placeholder with your own values.
 | Private package repository | `<OWNER>/<PACKAGE_REPO>` |
 | Coordinates | `<GROUP_ID>:<ARTIFACT_ID>:<VERSION>` |
 | Registry root | `https://maven.pkg.github.com/<owner>/<PACKAGE_REPO>` |
-| CI version | `1.0.${GITHUB_RUN_NUMBER}` (example scheme) |
+| CI version | `<BASE>-rc.<N>+<hash>` for release candidates; `<BASE>` for a stable release |
 
 Why a separate repository: GitHub's Apache Maven registry is **repository-scoped only**. A
 Maven package cannot have visibility separate from the repository where it was published.
@@ -181,8 +181,8 @@ from `github.user` / `github.token`.
 
 - Trigger: `push` to `main` only. **No `workflow_dispatch`.**
 - Steps: checkout → setup JDK (e.g. 11) → install Ant/Ivy → compute version
-  `1.0.${GITHUB_RUN_NUMBER}` → apply version to `build.properties` and `ivy.xml` →
-  validate `RELEASE_ACTOR` / `RELEASE_TOKEN` → `ant publish-github`.
+  `<BASE>-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}` → apply version to `build.properties`
+  and `ivy.xml` → validate `RELEASE_ACTOR` / `RELEASE_TOKEN` → `ant publish-github`.
 - The credential-validation step fails early with a clear message if a secret is missing.
 
 ### 4.6 `.gitignore`
@@ -190,6 +190,38 @@ from `github.user` / `github.token`.
 ```gitignore
 /github.properties
 ```
+
+### 4.7 Versioning convention (SemVer)
+
+The patch number is reserved for **stable releases**. Every automatic publish from a merge
+is a **release candidate** and uses SemVer pre-release + build metadata:
+
+```text
+<MAJOR>.<MINOR>.<PATCH>-rc.<N>+<7-char-commit-hash>
+
+example: 1.0.0-rc.9+3990d3e
+```
+
+| Part | Meaning |
+|---|---|
+| `1.0.0` | Base version. Bump PATCH only when cutting a real release (`1.0.1`, `1.0.2`, ...). |
+| `-rc.<N>` | Pre-release sequence, taken from `GITHUB_RUN_NUMBER`. Affects precedence. |
+| `+<hash>` | Build metadata: the short commit SHA. Ignored for precedence; identifies the exact build. |
+
+SemVer rules:
+
+```text
+1.0.0-rc.1+aaa1111  <  1.0.0-rc.2+bbb2222   ← -rc.N changes precedence
+1.0.0-rc.9+aaa1111  == 1.0.0-rc.9+bbb2222   ← +hash is ignored for precedence
+1.0.0-rc.9+aaa1111  <  1.0.0                 ← pre-release sorts before the stable release
+```
+
+Because the consumer pins an **exact** version string, two RCs with different hashes remain
+distinguishable even though their precedence is equal.
+
+To cut a stable release, publish the base version with no `-rc` / `+hash` suffix (for example
+`1.0.0`). To start the next release line, bump the base to `1.0.1` and RCs become
+`1.0.1-rc.<N>+<hash>`.
 
 ---
 
@@ -213,7 +245,7 @@ from `github.user` / `github.token`.
 
 ```text
 Workflow run #<N>  → conclusion: success
-Published version  → <VERSION>
+Published version  → <BASE>-rc.<N>+<hash>
 ```
 
 No manual "Run workflow" is available — merging an approved PR is the only trigger.
@@ -262,7 +294,7 @@ Use `<READ_PAT>` from Setup 2.2. Keep this file out of source control.
 
 ```xml
 <properties>
-    <app.version><VERSION></app.version>
+    <app.version>1.0.0-rc.9+3990d3e</app.version>
 </properties>
 
 <repositories>
@@ -354,6 +386,7 @@ GET https://api.github.com/user/packages/maven/<GROUP_ID>.<ARTIFACT_ID>
 | Dependency not downloading | Version property unchanged / stale cache | Update `<app.version>` and run `mvn -U compile` |
 | `AccessDenied / Request has expired` | Browser link valid 300 seconds | Refresh the page or use Maven |
 | Uppercase owner in URL | Maven URLs require lowercase owner | Use `<owner>` |
+| RC version not resolving | `+` treated as a dynamic version by some tools | Use the full `+<hash>` form and pin the exact version; verified working with Ant/Ivy + Maven |
 
 ---
 

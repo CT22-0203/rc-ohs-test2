@@ -28,10 +28,13 @@ jobs:
           mkdir -p "$HOME/.ant/lib"
           wget -O "$HOME/.ant/lib/ivy-2.5.2.jar" https://repo.maven.apache.org/maven2/org/apache/ivy/ivy/2.5.2/ivy-2.5.2.jar
 
-      - name: Compute version from run number
+      - name: Compute RC version with commit hash
         id: version
         run: |
-          VERSION="1.0.${GITHUB_RUN_NUMBER}"
+          # Bump BASE_VERSION only when cutting a stable release (no -rc/+hash suffix).
+          BASE_VERSION="1.0.0"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          VERSION="${BASE_VERSION}-rc.${GITHUB_RUN_NUMBER}+${SHORT_SHA}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Publishing version: $VERSION"
 
