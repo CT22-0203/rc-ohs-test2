@@ -5,6 +5,15 @@
 
     <property file="build.properties"/>
     <property environment="env"/>
+    <!-- RC base is the last official release, not the bumped next version. -->
+    <condition property="rc.base.version" value="${release.version}" else="${version}">
+        <isset property="release.version"/>
+    </condition>
+    <!-- Resolve the next RC number from GitHub Packages only for local publishes;
+         in CI the workflow has already put the full RC version into ${version}. -->
+    <condition property="local.rc.detect" value="true">
+        <not><contains string="${version}" substring="-rc."/></not>
+    </condition>
     <!-- Local GitHub credentials; ignored in GitHub Actions when secrets are used. -->
     <property file="github.properties"/>
     <!--    Build properties-->
@@ -279,14 +288,28 @@
         <antcall target="bump-release-version"/>
     </target>
 
-    <target name="bump-release-version"
-            description="Increment PATCH in build.properties and ivy.xml after a release">
+    <target name="compile-tools">
         <mkdir dir="${build.dir}/tools"/>
         <javac srcdir=".github/tools" destdir="${build.dir}/tools"
-               includes="VersionBumper.java" includeantruntime="false"/>
+               includes="VersionBumper.java,RcNumberResolver.java" includeantruntime="false"/>
+    </target>
+
+    <target name="bump-release-version" depends="compile-tools"
+            description="Increment PATCH in build.properties and ivy.xml after a release">
         <java classname="VersionBumper" classpath="${build.dir}/tools" dir="${basedir}" fork="true">
             <arg value="${version}"/>
         </java>
+    </target>
+
+    <!-- Local only: ask GitHub Packages for the highest rc.N of this base and add 1,
+         so a local publish follows the CI automation instead of resetting to 0. -->
+    <target name="resolve-rc-number" depends="compile-tools" if="local.rc.detect">
+        <java classname="RcNumberResolver" classpath="${build.dir}/tools" dir="${basedir}"
+              fork="true" outputproperty="resolved.rc.number">
+            <arg value="${rc.base.version}"/>
+            <arg value="${artifact.group}.${artifact.name}"/>
+        </java>
+        <echo>Resolved next local RC number: ${resolved.rc.number}</echo>
     </target>
 
     <!-- Release candidate: <base>-rc.<N>+<short-commit-hash> -->
@@ -299,10 +322,23 @@
     <target name="publish-github" depends="publish-rc"
             description="Publish to GitHub Packages (release candidate)"/>
 
-    <target name="compute-rc-version">
-        <!-- N: CI run number in Actions; locally 0 (override with -Drc.number=N) -->
-        <condition property="rc.number" value="${env.GITHUB_RUN_NUMBER}" else="0">
-            <isset property="env.GITHUB_RUN_NUMBER"/>
+    <target name="compute-rc-version" depends="resolve-rc-number">
+        <!-- N: next published RC number locally; GITHUB_RUN_NUMBER in CI;
+             explicit -Drc.number=N still wins. -->
+        <condition property="rc.number" value="${resolved.rc.number}">
+            <and>
+                <isset property="resolved.rc.number"/>
+                <not><isset property="rc.number"/></not>
+            </and>
+        </condition>
+        <condition property="rc.number" value="${env.GITHUB_RUN_NUMBER}">
+            <and>
+                <isset property="env.GITHUB_RUN_NUMBER"/>
+                <not><isset property="rc.number"/></not>
+            </and>
+        </condition>
+        <condition property="rc.number" value="0">
+            <not><isset property="rc.number"/></not>
         </condition>
         <exec executable="git" outputproperty="rc.sha" failifexecutionfails="false">
             <arg value="rev-parse"/>
@@ -311,11 +347,6 @@
         </exec>
         <condition property="rc.sha" value="unknown">
             <not><isset property="rc.sha"/></not>
-        </condition>
-        <!-- RC base is the last published official release, not the next
-             release version left by the auto-bump. Fall back to version. -->
-        <condition property="rc.base.version" value="${release.version}" else="${version}">
-            <isset property="release.version"/>
         </condition>
         <!-- In CI the version already contains the suffix; do not add it twice. -->
         <condition property="rc.version" value="${version}"

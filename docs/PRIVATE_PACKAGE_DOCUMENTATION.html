@@ -124,7 +124,7 @@ github.repository=&lt;OWNER&gt;/&lt;PACKAGE_REPO&gt;</pre>
 <h3>4.4 build.xml — publish-github target</h3>
 <p>Reads <code>github.properties</code> locally or <code>GITHUB_ACTOR</code>/<code>GITHUB_TOKEN</code> in CI; runs <code>ivy:makepom</code>, then <code>ivy:publish</code> with <code>resolver="github"</code>, <code>overwrite="true"</code>, <code>publishivy="false"</code>.</p>
 <h3>4.5 publish-package.yml</h3>
-<p>Trigger <code>push</code> to <code>main</code> only, no <code>workflow_dispatch</code>. Steps: checkout → JDK → Ant/Ivy → version <code>&lt;BASE&gt;-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}</code> → apply version → validate secrets → <code>ant publish-github</code>. <code>&lt;BASE&gt;</code> is read from <code>release.version</code> (the last published official release), so CI follows the release line rather than the bumped next version.</p>
+<p>Trigger <code>push</code> to <code>main</code> only, no <code>workflow_dispatch</code>. Steps: checkout → JDK → Ant/Ivy → version <code>&lt;BASE&gt;-rc.&lt;N&gt;+${GITHUB_SHA::7}</code> (N resolved from published versions) → apply version → validate secrets → <code>ant publish-github</code>. <code>&lt;BASE&gt;</code> is read from <code>release.version</code> (the last published official release), so CI follows the release line rather than the bumped next version.</p>
 <h3>4.6 .gitignore</h3>
 <pre>/github.properties</pre>
 <h3>4.7 Versioning convention (SemVer)</h3>
@@ -134,7 +134,7 @@ example: 1.0.0-rc.9+3990d3e</pre>
 <table>
 <tr><th>Part</th><th>Meaning</th></tr>
 <tr><td><code>1.0.0</code></td><td>Base version. Bump PATCH only for a real release (1.0.1, 1.0.2, ...).</td></tr>
-<tr><td><code>-rc.&lt;N&gt;</code></td><td>Pre-release sequence from <code>GITHUB_RUN_NUMBER</code>. Affects precedence.</td></tr>
+<tr><td><code>-rc.&lt;N&gt;</code></td><td>Highest published <code>rc.N</code> for the base, plus 1. Affects precedence.</td></tr>
 <tr><td><code>+&lt;hash&gt;</code></td><td>Build metadata: short commit SHA. Ignored for precedence; identifies the exact build.</td></tr>
 </table>
 <pre>1.0.0-rc.1+aaa1111  &lt;  1.0.0-rc.2+bbb2222   ← -rc.N affects precedence
@@ -169,27 +169,28 @@ ant '-Dversion=1.0.1' publish-release   # one-off release version
 
 # Release candidate → ${release.version}-rc.&lt;N&gt;+&lt;short-commit-hash&gt;
 ant publish-rc
-ant '-Drc.number=9' publish-rc          # choose RC number locally</pre>
+ant '-Drc.number=9' publish-rc          # optional manual override</pre>
 <table>
 <tr><th>Target</th><th>Version published</th><th>Meaning</th></tr>
 <tr><td><code>publish-release</code></td><td><code>${version}</code> (next release)</td><td>Stable release, e.g. <code>1.0.0</code>, <code>1.0.1</code></td></tr>
-<tr><td><code>publish-rc</code></td><td><code>${release.version}-rc.${rc.number}+${rc.sha}</code></td><td>e.g. <code>1.0.1-rc.0+c95b06d</code></td></tr>
+<tr><td><code>publish-rc</code></td><td><code>${release.version}-rc.${rc.number}+${rc.sha}</code></td><td>e.g. <code>1.0.1-rc.14+c653781</code></td></tr>
 <tr><td><code>publish-github</code></td><td>alias of <code>publish-rc</code></td><td>Backward-compatible entry point used by CI</td></tr>
 </table>
 <table>
 <tr><th>Where</th><th>Command</th><th>Meaning</th></tr>
 <tr><td>Local — official release</td><td><code>ant publish-release</code></td><td>Stable release, developer picks the version</td></tr>
 <tr><td>Local — release candidate</td><td><code>ant publish-rc</code></td><td>RC with automatic short commit hash</td></tr>
-<tr><td>Remote / GitHub Actions after merge</td><td><code>ant publish-github</code> (alias of <code>publish-rc</code>)</td><td><code>&lt;BASE&gt;-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}</code></td></tr>
+<tr><td>Remote / GitHub Actions after merge</td><td><code>ant publish-github</code> (alias of <code>publish-rc</code>)</td><td><code>&lt;BASE&gt;-rc.&lt;N&gt;+&lt;merge-commit-sha&gt;</code></td></tr>
 </table>
 <ul>
-<li><code>rc.number</code> defaults to <code>0</code> locally; override with <code>-Drc.number=N</code>. In CI it reads <code>GITHUB_RUN_NUMBER</code>.</li>
+<li><code>rc.number</code> is resolved by <code>.github/tools/RcNumberResolver.java</code>: it queries GitHub Packages for the highest published <code>rc.N</code> of the base and adds 1. Local follows CI (<code>rc.13</code> → local <code>rc.14</code>) instead of resetting to <code>0</code>. The same tool runs in CI. Override with <code>-Drc.number=N</code>.</li>
+<li><code>rc.sha</code> is the first 7 chars of <code>git rev-parse HEAD</code> locally, or of the merge commit in CI (<code>GITHUB_SHA::7</code>). Resolver credentials: <code>github.properties</code> locally, <code>GITHUB_ACTOR</code>/<code>GITHUB_TOKEN</code> in CI.</li>
 <li><code>rc.sha</code> is the first 7 chars of <code>git rev-parse HEAD</code>, computed automatically.</li>
 <li>If <code>version</code> already contains <code>-rc.</code> (as in CI), <code>publish-rc</code> uses it as-is — no double suffix. CI is unaffected.</li>
 <li>Quote <code>-D</code> arguments in PowerShell: <code>ant '-Dversion=1.0.1' publish-release</code>.</li>
-<li><strong>Two version roles:</strong> <code>version</code> is the <em>next</em> official release to publish; <code>release.version</code> is the <em>last</em> official release published and is the base for RC. After a successful <code>publish-release</code>, <code>.github/tools/VersionBumper.java</code> sets <code>release.version=&lt;published&gt;</code> and bumps <code>version</code> (and <code>ivy.xml</code> revision) by one PATCH. Publishing <code>1.0.1</code> leaves <code>version=1.0.2</code>, <code>release.version=1.0.1</code>, so the next <code>ant publish-rc</code> is <code>1.0.1-rc.N+&lt;hash&gt;</code> — the base does not advance to <code>1.0.2</code>. Only the hash (and <code>rc.number</code>, if changed) varies between RC publishes. The tool is compiled on demand into <code>build/tools</code> by <code>bump-release-version</code>; no tools live outside <code>.github/tools</code>. Commit the result so CI stays in sync.</li>
+<li><strong>Two version roles:</strong> <code>version</code> is the <em>next</em> official release to publish; <code>release.version</code> is the <em>last</em> official release published and is the base for RC. After a successful <code>publish-release</code>, <code>.github/tools/VersionBumper.java</code> sets <code>release.version=&lt;published&gt;</code> and bumps <code>version</code> (and <code>ivy.xml</code> revision) by one PATCH. Publishing <code>1.0.1</code> leaves <code>version=1.0.2</code>, <code>release.version=1.0.1</code>, so the next <code>ant publish-rc</code> is <code>1.0.1-rc.N+&lt;hash&gt;</code> — the base does not advance to <code>1.0.2</code>. Both <code>rc.N</code> and the hash advance on every RC publish, so local and CI never reuse a version. Both tools are compiled on demand into <code>build/tools</code> by <code>compile-tools</code>; no tools live outside <code>.github/tools</code>. Commit release-version bumps so CI stays in sync.</li>
 <li><code>build.xml</code> copies <code>ivy.xml</code> to <code>build/ivy-publish.xml</code> and patches <code>revision</code> before <code>ivy:makepom</code>, so the POM version always matches the JAR path. <code>publish-rc</code> does not modify tracked files; <code>publish-release</code> intentionally does (the bump).</li>
-<li>A version can only be uploaded <strong>once</strong> to GitHub Packages. Re-publishing an existing version fails with HTTP <code>409</code>; bump <code>version</code> or <code>rc.number</code>.</li>
+<li>A version can only be uploaded <strong>once</strong> to GitHub Packages. Re-publishing the same version fails with HTTP <code>409</code>; the resolver normally prevents this by choosing the next <code>rc.N</code>.</li>
 </ul>
 
 <h2>Setup 8 — Consumer local configuration</h2>
