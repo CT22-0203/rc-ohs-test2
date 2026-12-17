@@ -46,7 +46,7 @@ small { color: #666; }
 <tr><td>Private package repository</td><td><code>&lt;OWNER&gt;/&lt;PACKAGE_REPO&gt;</code></td></tr>
 <tr><td>Coordinates</td><td><code>&lt;GROUP_ID&gt;:&lt;ARTIFACT_ID&gt;:&lt;VERSION&gt;</code></td></tr>
 <tr><td>Registry root</td><td><code>https://maven.pkg.github.com/&lt;owner&gt;/&lt;PACKAGE_REPO&gt;</code></td></tr>
-<tr><td>CI version</td><td><code>1.0.${GITHUB_RUN_NUMBER}</code> (example scheme)</td></tr>
+<tr><td>CI version</td><td><code>&lt;BASE&gt;-rc.&lt;N&gt;+&lt;hash&gt;</code> for release candidates; <code>&lt;BASE&gt;</code> for a stable release</td></tr>
 </table>
 <p>A GitHub Maven package is repository-scoped: it cannot have visibility separate from its repository. Publishing to a public source repo would expose the artifact, so use a separate private repo. GitHub Free includes 500 MB storage and 1 GB monthly transfer — no payment needed for a small JAR.</p>
 
@@ -124,9 +124,23 @@ github.repository=&lt;OWNER&gt;/&lt;PACKAGE_REPO&gt;</pre>
 <h3>4.4 build.xml — publish-github target</h3>
 <p>Reads <code>github.properties</code> locally or <code>GITHUB_ACTOR</code>/<code>GITHUB_TOKEN</code> in CI; runs <code>ivy:makepom</code>, then <code>ivy:publish</code> with <code>resolver="github"</code>, <code>overwrite="true"</code>, <code>publishivy="false"</code>.</p>
 <h3>4.5 publish-package.yml</h3>
-<p>Trigger <code>push</code> to <code>main</code> only, no <code>workflow_dispatch</code>. Steps: checkout → JDK → Ant/Ivy → version <code>1.0.${GITHUB_RUN_NUMBER}</code> → apply version → validate secrets → <code>ant publish-github</code>.</p>
+<p>Trigger <code>push</code> to <code>main</code> only, no <code>workflow_dispatch</code>. Steps: checkout → JDK → Ant/Ivy → version <code>&lt;BASE&gt;-rc.${GITHUB_RUN_NUMBER}+${GITHUB_SHA::7}</code> → apply version → validate secrets → <code>ant publish-github</code>.</p>
 <h3>4.6 .gitignore</h3>
 <pre>/github.properties</pre>
+<h3>4.7 Versioning convention (SemVer)</h3>
+<p>The patch number is reserved for <strong>stable releases</strong>. Every automatic publish from a merge is a <strong>release candidate</strong>:</p>
+<pre>&lt;MAJOR&gt;.&lt;MINOR&gt;.&lt;PATCH&gt;-rc.&lt;N&gt;+&lt;7-char-commit-hash&gt;
+example: 1.0.0-rc.9+3990d3e</pre>
+<table>
+<tr><th>Part</th><th>Meaning</th></tr>
+<tr><td><code>1.0.0</code></td><td>Base version. Bump PATCH only for a real release (1.0.1, 1.0.2, ...).</td></tr>
+<tr><td><code>-rc.&lt;N&gt;</code></td><td>Pre-release sequence from <code>GITHUB_RUN_NUMBER</code>. Affects precedence.</td></tr>
+<tr><td><code>+&lt;hash&gt;</code></td><td>Build metadata: short commit SHA. Ignored for precedence; identifies the exact build.</td></tr>
+</table>
+<pre>1.0.0-rc.1+aaa1111  &lt;  1.0.0-rc.2+bbb2222   ← -rc.N affects precedence
+1.0.0-rc.9+aaa1111  == 1.0.0-rc.9+bbb2222   ← +hash ignored for precedence
+1.0.0-rc.9+aaa1111  &lt;  1.0.0                 ← RC sorts before stable release</pre>
+<p>The consumer pins an exact version string, so two RCs with different hashes remain distinguishable. To cut a stable release, publish the base without the suffix (e.g. <code>1.0.0</code>).</p>
 
 <h2>Setup 5 — Add collaborators</h2>
 <p>Open <code>&lt;OWNER&gt;/&lt;PACKAGE_REPO&gt;</code> → Settings → Collaborators and teams → Add people → <strong>Read</strong>. Each collaborator creates a read token and configures local settings.xml.</p>
@@ -138,7 +152,7 @@ github.repository=&lt;OWNER&gt;/&lt;PACKAGE_REPO&gt;</pre>
 <li>The push to <code>main</code> automatically runs the publish workflow; monitor Actions.</li>
 </ol>
 <pre>Workflow run #&lt;N&gt;  → success
-Published version  → &lt;VERSION&gt;</pre>
+Published version  → &lt;BASE&gt;-rc.&lt;N&gt;+&lt;hash&gt;</pre>
 <p>No manual trigger — merging an approved PR is the only way.</p>
 
 <h2>Setup 7 — Local publish (maintainer)</h2>
@@ -161,7 +175,7 @@ github.token=&lt;PUBLISHER_PAT&gt;</pre>
 &lt;/settings&gt;</pre>
 <h3>8.2 pom.xml</h3>
 <pre>&lt;properties&gt;
-    &lt;app.version&gt;&lt;VERSION&gt;&lt;/app.version&gt;
+    &lt;app.version&gt;1.0.0-rc.9+3990d3e&lt;/app.version&gt;
 &lt;/properties&gt;
 
 &lt;repositories&gt;
